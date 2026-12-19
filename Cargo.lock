@@ -1816,7 +1816,7 @@ dependencies = [
 
 [[package]]
 name = "handshaker-desktop"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "arboard",
@@ -1846,7 +1846,7 @@ dependencies = [
 
 [[package]]
 name = "handshaker-fuse"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -1860,7 +1860,7 @@ dependencies = [
 
 [[package]]
 name = "handshaker-proto"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aes",
  "anyhow",

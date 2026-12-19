@@ -1,6 +1,6 @@
 # Maintainer: HandShaker for Linux Contributors
 pkgname=handshaker-linux
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc="Open-source Linux client, CLI, and FUSE mount for the Smartisan HandShaker Android protocol"
 arch=('x86_64' 'aarch64')

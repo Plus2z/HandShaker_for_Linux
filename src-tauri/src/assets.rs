@@ -748,7 +748,7 @@ where
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .read_timeout(Duration::from_secs(30))
-        .user_agent("handshaker-linux/0.1.0")
+        .user_agent(concat!("handshaker-linux/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| format!("Failed creating HTTP client: {e}"))?;
 
