@@ -24,8 +24,39 @@ import {
 import { ipc } from '../lib/ipc';
 import { useI18n } from '../lib/useI18n';
 import { sortFileEntries, useAppStore, type SortKey } from '../store/useAppStore';
+import { AssetIcon, ClassicEmptyState } from './AssetIcon';
 import { DeleteFilesDialog } from './DeleteFilesDialog';
 import { ModalDialog } from './ModalDialog';
+
+function folderAssetSlot(name: string): string {
+  const lower = name.toLowerCase();
+  if (lower === 'dcim' || lower === 'camera') return 'folderCamera';
+  if (lower === 'download' || lower === 'downloads') return 'folderDownload';
+  if (lower === 'music') return 'folderMusic';
+  if (lower === 'pictures' || lower === 'photos') return 'folderPhoto';
+  if (lower === 'ringtones') return 'folderRingtone';
+  if (lower === 'android') return 'folderSystem';
+  return 'fileFolder';
+}
+
+function fileAssetSlot(name: string): string {
+  const dot = name.lastIndexOf('.');
+  if (dot < 0) return 'fileOther';
+  const ext = name.slice(dot + 1).toLowerCase();
+  if (['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'bmp'].includes(ext)) return 'fileImage';
+  if (['mp4', 'mkv', 'mov', 'avi', 'webm', 'm4v', '3gp'].includes(ext)) return 'fileVideo';
+  if (['mp3', 'flac', 'wav', 'm4a', 'ogg', 'aac', 'wma'].includes(ext)) return 'fileAudio';
+  if (ext === 'apk') return 'fileApk';
+  if (ext === 'zip') return 'fileZip';
+  if (ext === 'rar') return 'fileRar';
+  if (ext === '7z') return 'file7z';
+  if (ext === 'pdf') return 'filePdf';
+  if (['txt', 'md', 'log', 'csv', 'json'].includes(ext)) return 'fileTxt';
+  if (['doc', 'docx'].includes(ext)) return 'fileDoc';
+  if (['xls', 'xlsx'].includes(ext)) return 'fileXls';
+  if (['ppt', 'pptx'].includes(ext)) return 'filePpt';
+  return 'fileOther';
+}
 
 export function FilesView() {
   const deviceInfo = useAppStore((s) => s.deviceInfo);
@@ -274,7 +305,11 @@ export function FilesView() {
             ) : sorted.length === 0 ? (
               <tr>
                 <td colSpan={4} style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted)' }}>
-                  {fileSearch ? t.files.noMatchingFiles : t.files.emptyFolder}
+                  {fileSearch ? (
+                    t.files.noMatchingFiles
+                  ) : (
+                    <ClassicEmptyState slot="emptyFiles" message={t.files.emptyFolder} />
+                  )}
                 </td>
               </tr>
             ) : (
@@ -318,9 +353,17 @@ export function FilesView() {
                       <td>
                         <div className="filename-cell" title={item.name}>
                           {item.isDirectory ? (
-                            <Folder size={16} color="var(--accent)" aria-hidden="true" />
+                            <AssetIcon
+                              slot={folderAssetSlot(item.name)}
+                              size={18}
+                              fallback={<Folder size={16} color="var(--accent)" aria-hidden="true" />}
+                            />
                           ) : (
-                            <FileIcon size={15} color="var(--text-muted)" aria-hidden="true" />
+                            <AssetIcon
+                              slot={fileAssetSlot(item.name)}
+                              size={18}
+                              fallback={<FileIcon size={15} color="var(--text-muted)" aria-hidden="true" />}
+                            />
                           )}
                           <span className="filename-text">
                             <span className="filename-stem">{stem}</span>

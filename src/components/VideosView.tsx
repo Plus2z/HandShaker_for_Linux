@@ -3,6 +3,7 @@ import { formatBytes, formatDuration } from '../lib/format';
 import { useI18n } from '../lib/useI18n';
 import { useMediaSelection } from '../lib/useMediaSelection';
 import { useAppStore } from '../store/useAppStore';
+import { ClassicEmptyState } from './AssetIcon';
 import { DeleteFilesDialog } from './DeleteFilesDialog';
 import { MediaSelectionBar } from './MediaSelectionBar';
 import { ModalDialog } from './ModalDialog';
@@ -65,7 +66,7 @@ export function VideosView() {
         {videosLoading && videos.length === 0 ? (
           <p style={{ color: 'var(--text-muted)' }}>{t.videos.loading}</p>
         ) : videos.length === 0 ? (
-          <p style={{ color: 'var(--text-muted)' }}>{t.videos.empty}</p>
+          <ClassicEmptyState slot="emptyVideos" message={t.videos.empty} />
         ) : (
           <div className="video-grid">
             {videos.map((v) => {

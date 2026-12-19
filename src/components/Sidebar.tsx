@@ -11,15 +11,21 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../lib/useI18n';
 import { useAppStore, type NavTab } from '../store/useAppStore';
+import { AssetIcon, ClassicSettingsGearIcon } from './AssetIcon';
 import { StorageBar } from './StorageBar';
 
-const NAV_ITEMS: { id: Exclude<NavTab, 'trash'>; requiresConn: boolean; icon: typeof Folder }[] = [
-  { id: 'files', requiresConn: true, icon: Folder },
-  { id: 'photos', requiresConn: true, icon: ImageIcon },
-  { id: 'videos', requiresConn: true, icon: Film },
-  { id: 'music', requiresConn: true, icon: Music },
-  { id: 'clipboard', requiresConn: true, icon: Clipboard },
-  { id: 'settings', requiresConn: false, icon: Settings },
+const NAV_ITEMS: {
+  id: Exclude<NavTab, 'trash'>;
+  requiresConn: boolean;
+  icon: typeof Folder;
+  slot?: string;
+}[] = [
+  { id: 'files', requiresConn: true, icon: Folder, slot: 'navFiles' },
+  { id: 'photos', requiresConn: true, icon: ImageIcon, slot: 'navPhotos' },
+  { id: 'videos', requiresConn: true, icon: Film, slot: 'navVideos' },
+  { id: 'music', requiresConn: true, icon: Music, slot: 'navMusic' },
+  { id: 'clipboard', requiresConn: true, icon: Clipboard, slot: 'navClipboard' },
+  { id: 'settings', requiresConn: false, icon: Settings, slot: 'navSettings' },
 ];
 
 export function Sidebar() {
@@ -46,7 +52,7 @@ export function Sidebar() {
             aria-current={tab !== 'settings' && tab !== 'trash' ? 'page' : undefined}
             onClick={() => setTab('files')}
           >
-            <Smartphone size={16} aria-hidden="true" />
+            <AssetIcon slot="navConnect" size={26} fallback={<Smartphone size={16} aria-hidden="true" />} />
             <span>{t.sidebar.connectDevice}</span>
           </button>
         )}
@@ -63,7 +69,13 @@ export function Sidebar() {
               aria-current={active ? 'page' : undefined}
               onClick={() => setTab(item.id)}
             >
-              <Icon size={16} aria-hidden="true" />
+              {item.id === 'settings' ? (
+                <ClassicSettingsGearIcon fallback={<Icon size={16} aria-hidden="true" />} />
+              ) : item.slot ? (
+                <AssetIcon slot={item.slot} size={26} fallback={<Icon size={16} aria-hidden="true" />} />
+              ) : (
+                <Icon size={16} aria-hidden="true" />
+              )}
               <span>{t.sidebar.tabs[item.id]}</span>
             </button>
           );
@@ -76,8 +88,8 @@ export function Sidebar() {
         style={{ justifyContent: 'space-between' }}
         onClick={() => setTransferDrawerOpen(!transferDrawerOpen)}
       >
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-          <ArrowLeftRight size={15} aria-hidden="true" />
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+          <AssetIcon slot="navTransfers" size={22} fallback={<ArrowLeftRight size={15} aria-hidden="true" />} />
           <span>{t.sidebar.transfers}</span>
         </span>
         {activeCount > 0 && <span className="pill ok">{activeCount}</span>}
@@ -87,7 +99,7 @@ export function Sidebar() {
 
       {isConnected && (
         <button type="button" className="btn danger" onClick={() => void disconnect()}>
-          <LogOut size={15} aria-hidden="true" />
+          <AssetIcon slot="disconnectIcon" size={18} fallback={<LogOut size={15} aria-hidden="true" />} />
           <span>{t.sidebar.disconnect}</span>
         </button>
       )}

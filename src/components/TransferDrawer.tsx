@@ -2,6 +2,7 @@ import { ArrowDownToLine, ArrowUpFromLine, Trash2, X } from 'lucide-react';
 import { formatBytes } from '../lib/format';
 import { useI18n } from '../lib/useI18n';
 import { useAppStore } from '../store/useAppStore';
+import { ClassicEmptyState } from './AssetIcon';
 
 export function TransferDrawer() {
   const open = useAppStore((s) => s.transferDrawerOpen);
@@ -48,9 +49,7 @@ export function TransferDrawer() {
 
       <div style={{ flex: 1, overflowY: 'auto', padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
         {transfers.length === 0 ? (
-          <p style={{ color: 'var(--text-muted)', margin: 0, fontSize: 12.5 }}>
-            {t.transfers.empty}
-          </p>
+          <ClassicEmptyState slot="emptyTransfers" message={t.transfers.empty} compact />
         ) : (
           [...transfers].reverse().map((tx) => {
             const pct =

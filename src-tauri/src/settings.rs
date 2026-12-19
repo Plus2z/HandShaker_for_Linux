@@ -117,6 +117,9 @@ pub fn load_settings() -> AppSettings {
         trash_dir: default_trash_dir(),
         clipboard_auto_sync: true,
         is_tiling_wm,
+        classic_appearance: false,
+        asset_import_prompted: false,
+        classic_sounds: true,
     }
 }
 
@@ -159,6 +162,15 @@ pub fn apply_settings_patch(current: &mut AppSettings, patch: AppSettingsPatch) 
     if let Some(sync) = patch.clipboard_auto_sync {
         current.clipboard_auto_sync = sync;
     }
+    if let Some(classic) = patch.classic_appearance {
+        current.classic_appearance = classic;
+    }
+    if let Some(prompted) = patch.asset_import_prompted {
+        current.asset_import_prompted = prompted;
+    }
+    if let Some(sounds) = patch.classic_sounds {
+        current.classic_sounds = sounds;
+    }
 }
 
 #[cfg(test)]
@@ -180,6 +192,9 @@ mod tests {
         assert_eq!(parsed.theme, "dark");
         assert!(parsed.use_system_decorations);
         assert!(!parsed.clipboard_auto_sync);
+        assert!(!parsed.classic_appearance);
+        assert!(!parsed.asset_import_prompted);
+        assert!(parsed.classic_sounds);
     }
 
     #[test]
@@ -192,17 +207,26 @@ mod tests {
             trash_dir: default_trash_dir(),
             clipboard_auto_sync: true,
             is_tiling_wm: false,
+            classic_appearance: false,
+            asset_import_prompted: false,
+            classic_sounds: true,
         };
         apply_settings_patch(
             &mut settings,
             AppSettingsPatch {
                 language: Some("zh-CN".to_owned()),
                 trash_dir: Some("  /tmp/MyHandShakerTrash/  ".to_owned()),
+                classic_appearance: Some(true),
+                asset_import_prompted: Some(true),
+                classic_sounds: Some(false),
                 ..Default::default()
             },
         );
         assert_eq!(settings.language, "zh-CN");
         assert_eq!(settings.trash_dir, "/tmp/MyHandShakerTrash");
+        assert!(settings.classic_appearance);
+        assert!(settings.asset_import_prompted);
+        assert!(!settings.classic_sounds);
 
         apply_settings_patch(
             &mut settings,

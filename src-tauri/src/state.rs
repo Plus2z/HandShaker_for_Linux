@@ -3,6 +3,7 @@ use std::sync::Arc;
 use handshaker_proto::{IdentityStore, Session, SessionEvent};
 use tauri::{AppHandle, Emitter};
 use tokio::sync::{Mutex, RwLock};
+use tokio_util::sync::CancellationToken;
 
 use crate::clipboard_sync::ClipboardBridge;
 use crate::dto::{AppSettings, ClipboardItemDto, ConnectionStateDto, HandshakeDto};
@@ -18,6 +19,7 @@ pub struct AppState {
     pub media_bridge: MediaBridge,
     pub transfers: TransferManager,
     pub clipboard_bridge: Arc<ClipboardBridge>,
+    pub asset_import_cancel: Arc<Mutex<Option<CancellationToken>>>,
 }
 
 impl AppState {
@@ -71,6 +73,7 @@ impl AppState {
             media_bridge,
             transfers,
             clipboard_bridge,
+            asset_import_cancel: Arc::new(Mutex::new(None)),
         })
     }
 

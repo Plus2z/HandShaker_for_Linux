@@ -19,12 +19,14 @@ const MAX_HTTP_HEADER_LINE: usize = 8 * 1024;
 const MAX_HTTP_HEADERS: usize = 32;
 const HTTP_HEADER_READ_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Localhost HTTP media proxy for cached thumbnails (`/thumb`) and byte-range streaming (`/stream`).
+/// Localhost HTTP media proxy for cached thumbnails (`/thumb`), byte-range streaming (`/stream`),
+/// and authenticated local imported UI assets (`/asset`).
 #[derive(Clone)]
 pub struct MediaBridge {
     port: u16,
     token: String,
     cache_root: PathBuf,
+    assets_root: PathBuf,
     session_slot: Arc<RwLock<Option<Session>>>,
     inflight_thumbs: Arc<StdMutex<HashMap<String, watch::Receiver<bool>>>>,
     thumb_sem: Arc<Semaphore>,
@@ -39,11 +41,13 @@ impl MediaBridge {
             .unwrap_or_else(|| PathBuf::from(".cache"))
             .join("handshaker-linux")
             .join("thumbs");
+        let assets_root = crate::assets::default_assets_dir();
 
         let bridge = Self {
             port,
             token,
             cache_root,
+            assets_root,
             session_slot,
             inflight_thumbs: Arc::new(StdMutex::new(HashMap::new())),
             thumb_sem: Arc::new(Semaphore::new(4)),
@@ -89,6 +93,16 @@ impl MediaBridge {
             file_size,
             url_encode(mime),
             self.token
+        )
+    }
+
+    pub fn asset_url(&self, rel_path: &str, revision: u64) -> String {
+        format!(
+            "{}/asset?file={}&token={}&v={}",
+            self.base_url(),
+            url_encode(rel_path),
+            self.token,
+            revision
         )
     }
 
@@ -186,7 +200,61 @@ async fn handle_http_conn(stream: TcpStream, bridge: MediaBridge) -> anyhow::Res
     match route {
         "/thumb" => serve_thumb(&mut write_half, &bridge, &params, is_head).await,
         "/stream" => serve_stream(&mut write_half, &bridge, &params, range_header.as_deref(), is_head).await,
+        "/asset" => serve_asset(&mut write_half, &bridge, &params, is_head).await,
         _ => write_status(&mut write_half, 404, "Not Found", &[]).await,
+    }
+}
+
+pub fn resolve_safe_asset_path(assets_root: &Path, rel_path: &str) -> Result<(PathBuf, &'static str), u16> {
+    if rel_path.is_empty()
+        || rel_path.starts_with('/')
+        || rel_path.contains('\\')
+        || rel_path.contains('\0')
+        || rel_path
+            .split('/')
+            .any(|seg| seg.is_empty() || seg == "." || seg == "..")
+    {
+        return Err(403);
+    }
+    let ext = Path::new(rel_path)
+        .extension()
+        .map(|s| s.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    let mime = match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "wav" => "audio/wav",
+        "ogg" => "audio/ogg",
+        "mp3" => "audio/mpeg",
+        "m4a" => "audio/mp4",
+        _ => return Err(403),
+    };
+    let root_canon = std::fs::canonicalize(assets_root).map_err(|_| 404u16)?;
+    let candidate = root_canon.join(rel_path);
+    let file_canon = std::fs::canonicalize(&candidate).map_err(|_| 404u16)?;
+    if !file_canon.starts_with(&root_canon) || !file_canon.is_file() {
+        return Err(403);
+    }
+    Ok((file_canon, mime))
+}
+
+async fn serve_asset(
+    writer: &mut tokio::net::tcp::OwnedWriteHalf,
+    bridge: &MediaBridge,
+    params: &HashMap<String, String>,
+    is_head: bool,
+) -> anyhow::Result<()> {
+    let rel_path = params.get("file").map(String::as_str).unwrap_or("");
+    let (file_path, mime) = match resolve_safe_asset_path(&bridge.assets_root, rel_path) {
+        Ok(ok) => ok,
+        Err(403) => return write_status(writer, 403, "Forbidden", &[]).await,
+        Err(_) => return write_status(writer, 404, "Not Found", &[]).await,
+    };
+    match tokio::fs::read(&file_path).await {
+        Ok(bytes) => write_binary(writer, 200, "OK", mime, &bytes, is_head).await,
+        Err(_) => write_status(writer, 404, "Not Found", &[]).await,
     }
 }
 
@@ -646,5 +714,26 @@ mod tests {
             .await
             .expect("follower should resolve immediately without missing wakeup")
             .unwrap();
+    }
+
+    #[test]
+    fn resolve_safe_asset_path_blocks_traversal_and_bad_extensions() {
+        let tmp = tempfile::tempdir().unwrap();
+        let images_dir = tmp.path().join("images");
+        std::fs::create_dir_all(&images_dir).unwrap();
+        let icon = images_dir.join("icon_folder.png");
+        std::fs::write(&icon, b"\x89PNGtest").unwrap();
+        let bad = images_dir.join("script.sh");
+        std::fs::write(&bad, b"echo hi").unwrap();
+
+        let (resolved, mime) =
+            resolve_safe_asset_path(tmp.path(), "images/icon_folder.png").unwrap();
+        assert_eq!(mime, "image/png");
+        assert!(resolved.ends_with("images/icon_folder.png"));
+
+        assert_eq!(resolve_safe_asset_path(tmp.path(), "../secret.png"), Err(403));
+        assert_eq!(resolve_safe_asset_path(tmp.path(), "/etc/passwd"), Err(403));
+        assert_eq!(resolve_safe_asset_path(tmp.path(), "images/script.sh"), Err(403));
+        assert_eq!(resolve_safe_asset_path(tmp.path(), "images/missing.png"), Err(404));
     }
 }

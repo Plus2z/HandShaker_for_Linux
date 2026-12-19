@@ -1,9 +1,16 @@
 import { useEffect, useState } from 'react';
-import { FolderOpen, Trash2 } from 'lucide-react';
+import { Download, FolderOpen, HardDriveDownload, RefreshCw, Trash2 } from 'lucide-react';
+import { formatBytes } from '../lib/format';
 import { ipc } from '../lib/ipc';
 import { useI18n } from '../lib/useI18n';
 import { useAppStore } from '../store/useAppStore';
 import type { LanguagePreference, ThemePreference } from '../types/api';
+import {
+  computeImportPercent,
+  formatImportErrorText,
+  formatImportStageText,
+} from './AssetOnboardingDialog';
+import { ModalDialog } from './ModalDialog';
 
 const LANGUAGE_OPTIONS: LanguagePreference[] = ['system', 'zh-CN', 'en'];
 const THEME_OPTIONS: ThemePreference[] = ['system', 'light', 'dark'];
@@ -64,11 +71,23 @@ function FolderPickerRow({ label, path, chooseLabel, onChoose }: FolderPickerRow
 
 export function SettingsView() {
   const settings = useAppStore((s) => s.settings);
+  const assetPack = useAppStore((s) => s.assetPack);
+  const assetImporting = useAppStore((s) => s.assetImporting);
+  const assetImportProgress = useAppStore((s) => s.assetImportProgress);
+  const assetImportError = useAppStore((s) => s.assetImportError);
+  const assetImportFailedSource = useAppStore((s) => s.assetImportFailedSource);
   const updateSettings = useAppStore((s) => s.updateSettings);
+  const importOfficialAssets = useAppStore((s) => s.importOfficialAssets);
+  const importLocalAssets = useAppStore((s) => s.importLocalAssets);
+  const cancelAssetImport = useAppStore((s) => s.cancelAssetImport);
+  const clearOriginalAssets = useAppStore((s) => s.clearOriginalAssets);
   const setTab = useAppStore((s) => s.setTab);
   const { pref, t } = useI18n();
 
   const [trashDirError, setTrashDirError] = useState<string | null>(null);
+  const [installLauncherIcon, setInstallLauncherIcon] = useState(true);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [removeLauncherIcon, setRemoveLauncherIcon] = useState(true);
 
   useEffect(() => {
     setTrashDirError(null);
@@ -91,6 +110,18 @@ export function SettingsView() {
     }
     setTrashDirError(null);
     await updateSettings({ trashDir: cleaned });
+  };
+
+  const handleImportAssetFile = async () => {
+    const file = await ipc.pickAssetPackageFile();
+    if (!file) return;
+    await importLocalAssets(file, installLauncherIcon);
+  };
+
+  const handleImportAssetDir = async () => {
+    const dirs = await ipc.pickLocalPaths(true, false);
+    if (!dirs[0]) return;
+    await importLocalAssets(dirs[0], installLauncherIcon);
   };
 
   return (
@@ -160,6 +191,182 @@ export function SettingsView() {
         </section>
 
         <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <h2 style={{ margin: 0, fontSize: 14.5 }}>{t.settings.classicSectionTitle}</h2>
+
+          <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, cursor: 'pointer' }}>
+            <div>
+              <div style={{ fontWeight: 500 }}>{t.settings.classicToggleLabel}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                {t.settings.classicToggleDesc}
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings.classicAppearance}
+              onChange={(e) => void updateSettings({ classicAppearance: e.target.checked })}
+            />
+          </label>
+
+          {settings.classicAppearance && (assetPack?.counts.sounds ?? 0) > 0 && (
+            <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, cursor: 'pointer' }}>
+              <div>
+                <div style={{ fontWeight: 500 }}>{t.settings.classicSoundsLabel}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  {t.settings.classicSoundsDesc}
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={settings.classicSounds}
+                onChange={(e) => void updateSettings({ classicSounds: e.target.checked })}
+              />
+            </label>
+          )}
+
+          <div className="asset-status-box">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <strong>
+                {assetPack?.hasAssets ? t.settings.assetsStatusImported : t.settings.assetsStatusEmpty}
+              </strong>
+              {assetPack?.hasAssets && (
+                <span className="pill ok">
+                  {assetPack.matchedSlots}/{assetPack.totalSlots}
+                </span>
+              )}
+            </div>
+            {assetPack?.hasAssets ? (
+              <>
+                {assetPack.sourceLabel && (
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                    {t.settings.assetsSourceLabel(assetPack.sourceLabel)}
+                  </div>
+                )}
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  {t.settings.assetsSummary(
+                    assetPack.matchedSlots,
+                    assetPack.totalSlots,
+                    assetPack.counts.images,
+                    assetPack.counts.sounds,
+                    formatBytes(assetPack.totalBytes),
+                  )}
+                </div>
+                {assetPack.launcherIconInstalled && (
+                  <div style={{ fontSize: 11.5, color: 'var(--success)' }}>
+                    {t.settings.assetsLauncherIconActive}
+                  </div>
+                )}
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)', wordBreak: 'break-all' }}>
+                  {t.settings.assetsDirLabel(assetPack.assetsDir)}
+                </div>
+              </>
+            ) : (
+              settings.classicAppearance && (
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  {t.settings.assetsNoPackHint}
+                </div>
+              )
+            )}
+          </div>
+
+          {!assetImporting && (
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text-secondary)', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={installLauncherIcon}
+                onChange={(e) => setInstallLauncherIcon(e.target.checked)}
+              />
+              <span>{t.onboarding.installLauncherIcon}</span>
+            </label>
+          )}
+
+          {assetImporting && assetImportProgress && (
+            <div className="asset-import-progress" role="status" aria-live="polite">
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
+                <span>{formatImportStageText(assetImportProgress, t)}</span>
+                <span style={{ color: 'var(--text-muted)' }}>
+                  {computeImportPercent(assetImportProgress)}%
+                </span>
+              </div>
+              <div className="progress-track">
+                <div
+                  className="progress-fill"
+                  style={{ width: `${computeImportPercent(assetImportProgress)}%` }}
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button type="button" className="btn" onClick={() => void cancelAssetImport()}>
+                  {t.onboarding.cancelBtn}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {assetImportError && !assetImporting && (
+            <div className="asset-import-error" role="alert">
+              <div>{formatImportErrorText(assetImportError, t)}</div>
+              {assetImportFailedSource === 'official' && (
+                <div>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => void importOfficialAssets('fallback', installLauncherIcon)}
+                  >
+                    <RefreshCw size={13} aria-hidden="true" />
+                    <span>{t.onboarding.retryMirrorBtn}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <button
+              type="button"
+              className="btn primary"
+              disabled={assetImporting}
+              onClick={() => void importOfficialAssets('official', installLauncherIcon)}
+            >
+              <Download size={14} aria-hidden="true" />
+              <span>
+                {assetPack?.hasAssets ? t.settings.assetsRedownloadBtn : t.settings.assetsDownloadBtn}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={assetImporting}
+              onClick={() => void handleImportAssetFile()}
+            >
+              <HardDriveDownload size={14} aria-hidden="true" />
+              <span>{t.settings.assetsImportLocalFileBtn}</span>
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={assetImporting}
+              onClick={() => void handleImportAssetDir()}
+            >
+              <FolderOpen size={14} aria-hidden="true" />
+              <span>{t.settings.assetsImportLocalDirBtn}</span>
+            </button>
+            {assetPack?.hasAssets && (
+              <button
+                type="button"
+                className="btn danger"
+                disabled={assetImporting}
+                onClick={() => {
+                  setRemoveLauncherIcon(assetPack.launcherIconInstalled);
+                  setClearConfirmOpen(true);
+                }}
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                <span>{t.settings.assetsClearBtn}</span>
+              </button>
+            )}
+          </div>
+        </section>
+
+        <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <h2 style={{ margin: 0, fontSize: 14.5 }}>{t.settings.transfersClipboard}</h2>
 
           <FolderPickerRow
@@ -225,6 +432,42 @@ export function SettingsView() {
           </pre>
         </section>
       </div>
+
+      <ModalDialog
+        open={clearConfirmOpen}
+        onClose={() => setClearConfirmOpen(false)}
+        title={t.settings.assetsClearConfirmTitle}
+        titleId="clear-assets-title"
+      >
+        <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13 }}>
+          {t.settings.assetsClearConfirmBody}
+        </p>
+        {assetPack?.launcherIconInstalled && (
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={removeLauncherIcon}
+              onChange={(e) => setRemoveLauncherIcon(e.target.checked)}
+            />
+            <span>{t.settings.assetsClearRemoveIconCheckbox}</span>
+          </label>
+        )}
+        <div className="dialog-actions">
+          <button type="button" className="btn" onClick={() => setClearConfirmOpen(false)}>
+            {t.common.cancel}
+          </button>
+          <button
+            type="button"
+            className="btn danger"
+            onClick={() => {
+              setClearConfirmOpen(false);
+              void clearOriginalAssets(removeLauncherIcon);
+            }}
+          >
+            {t.settings.assetsClearConfirmAction}
+          </button>
+        </div>
+      </ModalDialog>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
+import { AssetOnboardingDialog } from './components/AssetOnboardingDialog';
 import { ClipboardView } from './components/ClipboardView';
 import { FilesView } from './components/FilesView';
 import { MusicView } from './components/MusicView';
@@ -20,6 +21,7 @@ export function App() {
   const initialized = useAppStore((s) => s.initialized);
   const tab = useAppStore((s) => s.tab);
   const settings = useAppStore((s) => s.settings);
+  const assetPack = useAppStore((s) => s.assetPack);
   const connection = useAppStore((s) => s.connection);
   const toastError = useAppStore((s) => s.toastError);
   const setToastError = useAppStore((s) => s.setToastError);
@@ -108,6 +110,27 @@ export function App() {
     return () => mq.removeEventListener('change', onChange);
   }, [settings.theme]);
 
+  useEffect(() => {
+    const root = document.documentElement;
+    if (settings.classicAppearance) {
+      root.setAttribute('data-appearance', 'classic');
+    } else {
+      root.removeAttribute('data-appearance');
+    }
+    const toolbarUrl = settings.classicAppearance ? assetPack?.slots.toolbarBg : undefined;
+    const headerUrl = settings.classicAppearance ? assetPack?.slots.tableHeaderBg : undefined;
+    if (toolbarUrl) {
+      root.style.setProperty('--hs-toolbar-bg-layer', `url("${toolbarUrl}")`);
+    } else {
+      root.style.removeProperty('--hs-toolbar-bg-layer');
+    }
+    if (headerUrl) {
+      root.style.setProperty('--hs-table-header-bg-layer', `url("${headerUrl}")`);
+    } else {
+      root.style.removeProperty('--hs-table-header-bg-layer');
+    }
+  }, [settings.classicAppearance, assetPack]);
+
   const isConnected = connection.status === 'connected';
 
   const renderMain = () => {
@@ -178,6 +201,8 @@ export function App() {
           </button>
         </div>
       )}
+
+      <AssetOnboardingDialog />
     </div>
   );
 }

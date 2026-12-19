@@ -4,6 +4,7 @@ import { formatTimestamp } from '../lib/format';
 import { useI18n } from '../lib/useI18n';
 import { useAppStore } from '../store/useAppStore';
 import type { ClipboardItem } from '../types/api';
+import { ClassicEmptyState } from './AssetIcon';
 import { ModalDialog } from './ModalDialog';
 
 export function ClipboardView() {
@@ -79,9 +80,7 @@ export function ClipboardView() {
         </form>
 
         {clipboard.length === 0 ? (
-          <p style={{ color: 'var(--text-muted)', margin: 0 }}>
-            {t.clipboard.empty}
-          </p>
+          <ClassicEmptyState slot="emptyClipboard" message={t.clipboard.empty} />
         ) : (
           <div className="clip-grid">
             {clipboard.map((item) => (

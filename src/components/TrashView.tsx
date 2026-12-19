@@ -11,6 +11,7 @@ import { formatBytes, formatTimestamp, formatTrashSourcePhone } from '../lib/for
 import { useI18n } from '../lib/useI18n';
 import { useAppStore } from '../store/useAppStore';
 import type { TrashItem } from '../types/api';
+import { AssetIcon } from './AssetIcon';
 import { ModalDialog } from './ModalDialog';
 
 function formatTrashTimestamp(item: TrashItem, lang: 'en' | 'zh-CN'): string {
@@ -108,7 +109,10 @@ export function TrashView() {
         </button>
 
         <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, marginRight: 8 }}>
-          <h1 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>{t.trash.title}</h1>
+          <h1 style={{ margin: 0, fontSize: 15, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <AssetIcon slot="trashIcon" size={16} fallback={null} />
+            <span>{t.trash.title}</span>
+          </h1>
           <span
             style={{
               fontSize: 11.5,

@@ -3,6 +3,7 @@ import { formatBytes, formatDuration } from '../lib/format';
 import { useI18n } from '../lib/useI18n';
 import { useMediaSelection } from '../lib/useMediaSelection';
 import { useAppStore } from '../store/useAppStore';
+import { AssetIcon, ClassicEmptyState } from './AssetIcon';
 import { DeleteFilesDialog } from './DeleteFilesDialog';
 import { MediaSelectionBar } from './MediaSelectionBar';
 import { FileDropZone, useMediaUploadDir } from './FileDropZone';
@@ -103,7 +104,7 @@ export function MusicView() {
             ) : tracks.length === 0 ? (
               <tr>
                 <td colSpan={6} style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted)' }}>
-                  {t.music.empty}
+                  <ClassicEmptyState slot="emptyMusic" message={t.music.empty} />
                 </td>
               </tr>
             ) : (
@@ -141,7 +142,9 @@ export function MusicView() {
                           height={24}
                           style={{ borderRadius: 4, objectFit: 'cover', display: 'block' }}
                         />
-                      ) : null}
+                      ) : (
+                        <AssetIcon slot="audioAlbumFallback" size={24} fallback={null} />
+                      )}
                     </td>
                     <td title={track.title} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }}>
                       {track.title}

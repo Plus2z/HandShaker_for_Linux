@@ -4,6 +4,9 @@ import { open } from '@tauri-apps/plugin-dialog';
 import type {
   AppSettings,
   AppSettingsPatch,
+  AssetImportProgress,
+  AssetImportSource,
+  AssetPackStatus,
   AudioLibrary,
   ClipboardItem,
   ConnectionState,
@@ -22,6 +25,14 @@ import type {
 export const ipc = {
   getSettings: () => invoke<AppSettings>('get_settings'),
   updateSettings: (patch: AppSettingsPatch) => invoke<AppSettings>('update_settings', { patch }),
+  getAssetPackStatus: () => invoke<AssetPackStatus>('get_asset_pack_status'),
+  importOfficialAssets: (source: AssetImportSource, installLauncherIcon: boolean) =>
+    invoke<AssetPackStatus>('import_official_assets', { source, installLauncherIcon }),
+  importLocalAssets: (path: string, installLauncherIcon: boolean) =>
+    invoke<AssetPackStatus>('import_local_assets', { path, installLauncherIcon }),
+  cancelAssetImport: () => invoke<boolean>('cancel_asset_import'),
+  clearOriginalAssets: (removeLauncherIcon: boolean) =>
+    invoke<AssetPackStatus>('clear_original_assets', { removeLauncherIcon }),
   windowMinimize: () => invoke<void>('window_minimize'),
   windowToggleMaximize: () => invoke<boolean>('window_toggle_maximize'),
   windowClose: () => invoke<void>('window_close'),
@@ -79,6 +90,21 @@ export const ipc = {
     return Array.isArray(selected) ? selected : [selected];
   },
 
+  pickAssetPackageFile: async (): Promise<string | null> => {
+    const selected = await open({
+      directory: false,
+      multiple: false,
+      filters: [
+        {
+          name: 'HandShaker Package',
+          extensions: ['dmg', 'exe', 'zip', 'apk', '7z', 'tar', 'gz', 'tgz'],
+        },
+      ],
+    });
+    if (!selected) return null;
+    return Array.isArray(selected) ? (selected[0] ?? null) : selected;
+  },
+
   listenConnection: (cb: (s: ConnectionState) => void): Promise<UnlistenFn> =>
     listen<ConnectionState>('connection://state', (ev) => cb(ev.payload)),
   listenTransfers: (cb: (items: TransferItem[]) => void): Promise<UnlistenFn> =>
@@ -89,4 +115,6 @@ export const ipc = {
     listen<string>('library://changed', (ev) => cb(ev.payload)),
   listenFolderChange: (cb: () => void): Promise<UnlistenFn> =>
     listen('folder://changed', () => cb()),
+  listenAssetImportProgress: (cb: (progress: AssetImportProgress) => void): Promise<UnlistenFn> =>
+    listen<AssetImportProgress>('assets://import-progress', (ev) => cb(ev.payload)),
 };

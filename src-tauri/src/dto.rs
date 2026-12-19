@@ -1,9 +1,14 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
 pub fn default_language() -> String {
     "system".to_owned()
+}
+
+pub fn default_true() -> bool {
+    true
 }
 
 pub fn default_trash_dir() -> String {
@@ -26,6 +31,12 @@ pub struct AppSettings {
     pub trash_dir: String,
     pub clipboard_auto_sync: bool,
     pub is_tiling_wm: bool,
+    #[serde(default)]
+    pub classic_appearance: bool,
+    #[serde(default)]
+    pub asset_import_prompted: bool,
+    #[serde(default = "default_true")]
+    pub classic_sounds: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Default)]
@@ -37,6 +48,46 @@ pub struct AppSettingsPatch {
     pub download_dir: Option<String>,
     pub trash_dir: Option<String>,
     pub clipboard_auto_sync: Option<bool>,
+    pub classic_appearance: Option<bool>,
+    pub asset_import_prompted: Option<bool>,
+    pub classic_sounds: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetPackCountsDto {
+    pub images: usize,
+    pub sounds: usize,
+    pub icons: usize,
+    pub total: usize,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetPackStatusDto {
+    pub has_assets: bool,
+    pub assets_dir: String,
+    pub source_kind: Option<String>,
+    pub source_label: Option<String>,
+    pub imported_at: Option<String>,
+    pub revision: u64,
+    pub counts: AssetPackCountsDto,
+    pub total_bytes: u64,
+    pub matched_slots: usize,
+    pub total_slots: usize,
+    pub launcher_icon_installed: bool,
+    pub slots: HashMap<String, String>,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetImportProgressDto {
+    pub stage: String,
+    pub downloaded_bytes: u64,
+    pub total_bytes: Option<u64>,
+    pub processed_files: usize,
+    pub total_files: usize,
+    pub message: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]

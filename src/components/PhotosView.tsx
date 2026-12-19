@@ -16,6 +16,7 @@ import { useI18n } from '../lib/useI18n';
 import { useMediaSelection } from '../lib/useMediaSelection';
 import { useAppStore } from '../store/useAppStore';
 import type { ImageItem, PhotoLibrary } from '../types/api';
+import { ClassicEmptyState } from './AssetIcon';
 import { DeleteFilesDialog } from './DeleteFilesDialog';
 import { MediaSelectionBar } from './MediaSelectionBar';
 import { ModalDialog } from './ModalDialog';
@@ -335,7 +336,7 @@ export function PhotosView() {
           photosLoading && folderAlbums.length === 0 ? (
             <p style={{ color: 'var(--text-muted)' }}>{t.photos.loading}</p>
           ) : folderAlbums.length === 0 ? (
-            <p style={{ color: 'var(--text-muted)' }}>{t.photos.emptyAlbums}</p>
+            <ClassicEmptyState slot="emptyPhotos" message={t.photos.emptyAlbums} />
           ) : (
             <div className="album-folder-grid">
               {folderAlbums.map((folder) => (
@@ -372,7 +373,7 @@ export function PhotosView() {
         ) : photosLoading && visibleImages.length === 0 ? (
           <p style={{ color: 'var(--text-muted)' }}>{t.photos.loading}</p>
         ) : visibleImages.length === 0 ? (
-          <p style={{ color: 'var(--text-muted)' }}>{t.photos.empty}</p>
+          <ClassicEmptyState slot="emptyPhotos" message={t.photos.empty} />
         ) : (
           <div style={{ height: rowVirtualizer.getTotalSize(), position: 'relative' }}>
             {rowVirtualizer.getVirtualItems().map((vRow) => {

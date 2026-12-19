@@ -9,6 +9,9 @@ export interface AppSettings {
   trashDir: string;
   clipboardAutoSync: boolean;
   isTilingWm: boolean;
+  classicAppearance: boolean;
+  assetImportPrompted: boolean;
+  classicSounds: boolean;
 }
 
 export interface AppSettingsPatch {
@@ -18,6 +21,52 @@ export interface AppSettingsPatch {
   downloadDir?: string;
   trashDir?: string;
   clipboardAutoSync?: boolean;
+  classicAppearance?: boolean;
+  assetImportPrompted?: boolean;
+  classicSounds?: boolean;
+}
+
+export type AssetImportSource = 'official' | 'fallback';
+
+export type AssetImportStage =
+  | 'downloading'
+  | 'verifying'
+  | 'extracting'
+  | 'converting'
+  | 'finalizing'
+  | 'done'
+  | 'cancelled'
+  | 'error';
+
+export interface AssetPackCounts {
+  images: number;
+  sounds: number;
+  icons: number;
+  total: number;
+}
+
+export interface AssetPackStatus {
+  hasAssets: boolean;
+  assetsDir: string;
+  sourceKind: string | null;
+  sourceLabel: string | null;
+  importedAt: string | null;
+  revision: number;
+  counts: AssetPackCounts;
+  totalBytes: number;
+  matchedSlots: number;
+  totalSlots: number;
+  launcherIconInstalled: boolean;
+  slots: Record<string, string>;
+}
+
+export interface AssetImportProgress {
+  stage: AssetImportStage;
+  downloadedBytes: number;
+  totalBytes: number | null;
+  processedFiles: number;
+  totalFiles: number;
+  message: string | null;
 }
 
 export interface WifiCandidate {

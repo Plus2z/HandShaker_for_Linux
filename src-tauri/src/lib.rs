@@ -1,3 +1,4 @@
+mod assets;
 mod clipboard_sync;
 mod commands;
 mod dto;
@@ -70,6 +71,11 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
             commands::update_settings,
+            commands::get_asset_pack_status,
+            commands::import_official_assets,
+            commands::import_local_assets,
+            commands::cancel_asset_import,
+            commands::clear_original_assets,
             commands::window_minimize,
             commands::window_toggle_maximize,
             commands::window_close,

@@ -261,8 +261,57 @@ export interface I18nMessages {
     trashDirInvalid: string;
     clipboardAutoSync: string;
     clipboardAutoSyncDesc: string;
+    classicSectionTitle: string;
+    classicToggleLabel: string;
+    classicToggleDesc: string;
+    classicSoundsLabel: string;
+    classicSoundsDesc: string;
+    assetsStatusImported: string;
+    assetsStatusEmpty: string;
+    assetsSourceLabel: (source: string) => string;
+    assetsSummary: (matched: number, totalSlots: number, images: number, sounds: number, size: string) => string;
+    assetsLauncherIconActive: string;
+    assetsDirLabel: (dir: string) => string;
+    assetsDownloadBtn: string;
+    assetsRedownloadBtn: string;
+    assetsImportLocalFileBtn: string;
+    assetsImportLocalDirBtn: string;
+    assetsClearBtn: string;
+    assetsClearConfirmTitle: string;
+    assetsClearConfirmBody: string;
+    assetsClearRemoveIconCheckbox: string;
+    assetsClearConfirmAction: string;
+    assetsClearedNotice: string;
+    assetsNoPackHint: string;
     usbPermissions: string;
     usbPermissionsDesc: string;
+  };
+  onboarding: {
+    title: string;
+    alreadyFoundTitle: string;
+    description: string;
+    alreadyFoundDesc: (matched: number, totalSlots: number) => string;
+    sourceNote: string;
+    installLauncherIcon: string;
+    downloadBtn: string;
+    enableNowBtn: string;
+    keepDefaultBtn: string;
+    importFileBtn: string;
+    importDirBtn: string;
+    notNowBtn: string;
+    cancelBtn: string;
+    retryMirrorBtn: string;
+    laterHint: string;
+    missingExtractorError: string;
+    importSuccessNotice: (matched: number) => string;
+    stages: {
+      downloading: (downloaded: string, total: string | null) => string;
+      verifying: string;
+      extracting: string;
+      converting: (done: number, total: number) => string;
+      finalizing: string;
+      done: string;
+    };
   };
   trash: {
     title: string;
@@ -561,9 +610,73 @@ const en: I18nMessages = {
     clipboardAutoSync: 'Bidirectional clipboard auto-sync',
     clipboardAutoSyncDesc:
       'Uses `arboard` (`wayland-data-control` on Hyprland/Wayland) with echo suppression.',
+    classicSectionTitle: 'Classic Appearance & Original Assets',
+    classicToggleLabel: 'Use Classic HandShaker appearance',
+    classicToggleDesc:
+      'Switches live between the modern Linux look and the skeuomorphic Smartisan HandShaker style with any locally imported assets.',
+    classicSoundsLabel: 'Play classic sound effects',
+    classicSoundsDesc: 'Plays extracted sound effects such as emptying Trash when available.',
+    assetsStatusImported: 'Original assets imported',
+    assetsStatusEmpty: 'Not imported yet',
+    assetsSourceLabel: (source) => `Source: ${source}`,
+    assetsSummary: (matched, totalSlots, images, sounds, size) =>
+      `Matched ${matched}/${totalSlots} appearance slots · ${images} images, ${sounds} sounds (${size})`,
+    assetsLauncherIconActive: 'Desktop launcher icon synced to ~/.local/share/icons/hicolor/',
+    assetsDirLabel: (dir) => `Folder: ${dir}`,
+    assetsDownloadBtn: 'Download Official Assets (~24.5 MB)',
+    assetsRedownloadBtn: 'Re-download Official',
+    assetsImportLocalFileBtn: 'Import Local File…',
+    assetsImportLocalDirBtn: 'Import Folder / .app…',
+    assetsClearBtn: 'Clear Assets',
+    assetsClearConfirmTitle: 'Clear imported original assets?',
+    assetsClearConfirmBody:
+      'Deletes the locally extracted icons, textures, and sounds from your XDG data directory. You can re-import anytime.',
+    assetsClearRemoveIconCheckbox: 'Also remove custom launcher icon override from ~/.local/share/icons/',
+    assetsClearConfirmAction: 'Clear Assets',
+    assetsClearedNotice: 'Cleared imported original assets',
+    assetsNoPackHint:
+      'Classic styling is active. Download the official package or import a local copy to also restore original icons and illustrations.',
     usbPermissions: 'USB AOA Linux Permissions',
     usbPermissionsDesc:
       'To connect over USB cable without root, install the included udev rule once:',
+  },
+  onboarding: {
+    title: 'Restore Classic HandShaker Appearance?',
+    alreadyFoundTitle: 'Original HandShaker Assets Detected',
+    description:
+      'This open-source client does not bundle proprietary Smartisan artwork. Would you like to automatically download the official macOS package (~24.5 MB), extract its icons, textures, and sounds locally, and enable the classic appearance?',
+    alreadyFoundDesc: (matched, totalSlots) =>
+      `Locally extracted original assets were found (${matched}/${totalSlots} appearance slots matched). Would you like to enable the Classic HandShaker appearance now?`,
+    sourceNote:
+      'Downloads https://dl2.smartisan.com/app/HandShaker.v2.5.6.dmg, verifies its SHA-256 checksum, converts Retina TIFF/ICNS icons locally, and deletes the temporary installer afterward.',
+    installLauncherIcon: 'Also update Linux desktop launcher icon',
+    downloadBtn: 'Download & Import Official Assets',
+    enableNowBtn: 'Enable Classic Appearance',
+    keepDefaultBtn: 'Keep Default Look',
+    importFileBtn: 'Import Local File…',
+    importDirBtn: 'Choose Folder / .app…',
+    notNowBtn: 'Not Now',
+    cancelBtn: 'Cancel',
+    retryMirrorBtn: 'Retry with GitHub Mirror',
+    laterHint: 'You can import or toggle the Classic appearance anytime in Settings.',
+    missingExtractorError:
+      'No archive extractor (7z / 7zz / bsdtar) was found on PATH. Install 7zip (e.g. `sudo pacman -S 7zip`) and try again.',
+    importSuccessNotice: (matched) =>
+      `Imported original assets (${matched} appearance slots matched) and enabled Classic appearance`,
+    stages: {
+      downloading: (downloaded, total) =>
+        total
+          ? `1/4 Downloading official package (${downloaded} / ${total})…`
+          : `1/4 Downloading official package (${downloaded})…`,
+      verifying: '2/4 Verifying SHA-256 checksum…',
+      extracting: '3/4 Extracting installer package…',
+      converting: (done, total) =>
+        total > 0
+          ? `3/4 Converting Retina assets to PNG (${done}/${total})…`
+          : '3/4 Converting Retina assets to PNG…',
+      finalizing: '4/4 Applying Classic appearance…',
+      done: 'Done!',
+    },
   },
   trash: {
     title: 'Trash',
@@ -861,8 +974,72 @@ const zhCN: I18nMessages = {
     clipboardAutoSync: '双向剪贴板自动同步',
     clipboardAutoSyncDesc:
       '基于 arboard（在 Hyprland/Wayland 下支持 wayland-data-control）自动同步并抑制回环。',
+    classicSectionTitle: '原版外观与原始素材',
+    classicToggleLabel: '使用 HandShaker 原版外观',
+    classicToggleDesc:
+      '无需重启，实时在现代 Linux 外观与经典拟物 Smartisan HandShaker 风格之间切换；关闭时保留本地已导入素材。',
+    classicSoundsLabel: '启用原版提示音',
+    classicSoundsDesc: '在清空回收站等操作时播放从原版包中提取的音效。',
+    assetsStatusImported: '已导入原始素材',
+    assetsStatusEmpty: '尚未导入原始素材',
+    assetsSourceLabel: (source) => `来源：${source}`,
+    assetsSummary: (matched, totalSlots, images, sounds, size) =>
+      `已匹配 ${matched}/${totalSlots} 个外观槽位 · ${images} 张图片，${sounds} 个音效（${size}）`,
+    assetsLauncherIconActive: '已同步替换桌面启动器图标（~/.local/share/icons/hicolor/）',
+    assetsDirLabel: (dir) => `目录：${dir}`,
+    assetsDownloadBtn: '下载官方原版素材（约 24.5 MB）',
+    assetsRedownloadBtn: '重新下载官方素材',
+    assetsImportLocalFileBtn: '从本地文件导入…',
+    assetsImportLocalDirBtn: '选择目录 / .app…',
+    assetsClearBtn: '清除已导入素材',
+    assetsClearConfirmTitle: '确定清除已导入的原始素材吗？',
+    assetsClearConfirmBody:
+      '将删除本地 XDG 数据目录中已提取的图片、切图与音效文件，之后可随时重新下载或导入。',
+    assetsClearRemoveIconCheckbox: '同时移除 ~/.local/share/icons/ 下的自定义启动器图标覆盖',
+    assetsClearConfirmAction: '确认清除',
+    assetsClearedNotice: '已清除本地导入的原始素材',
+    assetsNoPackHint:
+      '当前已启用经典拟物样式，可点击上方按钮下载官方原版包或导入本地文件以还原原版图标与插图。',
     usbPermissions: 'Linux USB AOA 权限配置',
     usbPermissionsDesc: '如需免 root 权限通过 USB 数据线连接手机，请执行一次以下命令安装内置 udev 规则：',
+  },
+  onboarding: {
+    title: '是否导入原版素材，还原 HandShaker 经典外观？',
+    alreadyFoundTitle: '检测到本地已提取的原版素材',
+    description:
+      '本开源客户端遵循 Clean-room 原则，未内置原厂专有图片与音效。是否自动下载官方 macOS 安装包（约 24.5 MB），仅在本地提取图标、切图与音效并启用经典拟物外观？',
+    alreadyFoundDesc: (matched, totalSlots) =>
+      `检测到本地已有提取好的原版素材（已匹配 ${matched}/${totalSlots} 个外观槽位）。是否立即启用 HandShaker 原版外观？`,
+    sourceNote:
+      '将从 dl2.smartisan.com 下载 HandShaker.v2.5.6.dmg 并校验 SHA-256，本地自动提取 @2x 高清切图后立即删除临时安装包。',
+    installLauncherIcon: '同时替换 Linux 桌面应用图标',
+    downloadBtn: '下载并导入原版素材',
+    enableNowBtn: '立即启用原版外观',
+    keepDefaultBtn: '保持默认外观',
+    importFileBtn: '从本地文件导入…',
+    importDirBtn: '选择目录 / .app…',
+    notNowBtn: '暂不导入',
+    cancelBtn: '取消',
+    retryMirrorBtn: '改用 GitHub 备用源重试',
+    laterHint: '之后随时可在「设置 → 原版外观与原始素材」中导入或切换。',
+    missingExtractorError:
+      '系统未找到解压工具（7z / 7zz / bsdtar）。请先安装 7zip（例如 Arch 下执行 sudo pacman -S 7zip）后重试。',
+    importSuccessNotice: (matched) =>
+      `已导入原版素材（匹配 ${matched} 个外观槽位）并切换为原版外观`,
+    stages: {
+      downloading: (downloaded, total) =>
+        total
+          ? `1/4 正在下载官方安装包（${downloaded} / ${total}）…`
+          : `1/4 正在下载官方安装包（${downloaded}）…`,
+      verifying: '2/4 正在校验 SHA-256 完整性…',
+      extracting: '3/4 正在解压安装包…',
+      converting: (done, total) =>
+        total > 0
+          ? `3/4 正在转换 @2x 高清切图（${done}/${total}）…`
+          : '3/4 正在转换 @2x 高清切图…',
+      finalizing: '4/4 正在应用原版外观…',
+      done: '导入完成！',
+    },
   },
   trash: {
     title: '回收站',

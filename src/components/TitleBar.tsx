@@ -2,6 +2,7 @@ import { Minus, Smartphone, Square, Wifi, Usb, X } from 'lucide-react';
 import { ipc } from '../lib/ipc';
 import { useI18n } from '../lib/useI18n';
 import { useAppStore } from '../store/useAppStore';
+import { AssetIcon } from './AssetIcon';
 
 export function TitleBar() {
   const settings = useAppStore((s) => s.settings);
@@ -17,7 +18,7 @@ export function TitleBar() {
   return (
     <header className="titlebar" data-tauri-drag-region>
       <div className="titlebar-left" data-tauri-drag-region>
-        <Smartphone size={15} aria-hidden="true" />
+        <AssetIcon slot="appIcon" size={18} fallback={<Smartphone size={15} aria-hidden="true" />} />
         <span>{t.titleBar.appTitle}</span>
         {connection.status === 'connected' && hs ? (
           <span className="pill ok">

@@ -16,20 +16,23 @@ arboard = { version = "3.7", features = ["wayland-data-control"] }
 base64.workspace = true
 chrono.workspace = true
 dirs.workspace = true
+futures-util = "0.3"
 handshaker-proto = { path = "../crates/handshaker-proto" }
+png = "0.18"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream", "http2"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tauri = { version = "2.12", features = [] }
 tauri-plugin-dialog = "2.8"
 tauri-plugin-opener = "2.7"
+tempfile = "3"
+tiff = "0.11"
 tokio.workspace = true
+tokio-util = "0.7"
 tracing.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = { version = "2.0.2", features = ["v2_40"] }
-
-[dev-dependencies]
-tempfile = "3"

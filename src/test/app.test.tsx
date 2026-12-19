@@ -37,6 +37,11 @@ vi.mock('@tauri-apps/api/webview', () => ({
 const mocks = vi.hoisted(() => ({
   getSettings: vi.fn(),
   updateSettings: vi.fn(),
+  getAssetPackStatus: vi.fn(),
+  importOfficialAssets: vi.fn(),
+  importLocalAssets: vi.fn(),
+  cancelAssetImport: vi.fn(),
+  clearOriginalAssets: vi.fn(),
   windowMinimize: vi.fn(),
   windowToggleMaximize: vi.fn(),
   windowClose: vi.fn(),
@@ -72,11 +77,13 @@ const mocks = vi.hoisted(() => ({
   deleteClipboardItem: vi.fn(),
   copyToLinuxClipboard: vi.fn(),
   pickLocalPaths: vi.fn(),
+  pickAssetPackageFile: vi.fn(),
   listenConnection: vi.fn(async () => () => {}),
   listenTransfers: vi.fn(async () => () => {}),
   listenClipboard: vi.fn(async () => () => {}),
   listenLibraryChange: vi.fn(async () => () => {}),
   listenFolderChange: vi.fn(async () => () => {}),
+  listenAssetImportProgress: vi.fn(async () => () => {}),
 }));
 
 vi.mock('../lib/ipc', () => ({ ipc: mocks }));
@@ -155,6 +162,9 @@ describe('App workflows', () => {
         trashDir: '~/.HandShakerTrash',
         clipboardAutoSync: true,
         isTilingWm: false,
+        classicAppearance: false,
+        assetImportPrompted: true,
+        classicSounds: true,
       },
       connection: { status: 'disconnected', handshake: null, error: null },
       discovery: { wifi: [], usb: [] },
@@ -174,7 +184,28 @@ describe('App workflows', () => {
       clipboard: [],
       toastError: null,
       statusNotice: null,
+      assetPack: null,
+      assetImporting: false,
+      assetImportProgress: null,
+      assetImportError: null,
+      assetImportFailedSource: null,
     });
+
+    mocks.getAssetPackStatus.mockResolvedValue({
+      hasAssets: false,
+      assetsDir: '/home/howard/.local/share/handshaker-linux/assets',
+      sourceKind: null,
+      sourceLabel: null,
+      importedAt: null,
+      revision: 0,
+      counts: { images: 0, sounds: 0, icons: 0, total: 0 },
+      totalBytes: 0,
+      matchedSlots: 0,
+      totalSlots: 62,
+      launcherIconInstalled: false,
+      slots: {},
+    });
+    mocks.cancelAssetImport.mockResolvedValue(true);
 
     mocks.getMediaPlaybackSupport.mockResolvedValue({
       embeddedAudio: true,
@@ -190,6 +221,9 @@ describe('App workflows', () => {
       trashDir: '/home/howard/.HandShakerTrash',
       clipboardAutoSync: true,
       isTilingWm: true,
+      classicAppearance: false,
+      assetImportPrompted: true,
+      classicSounds: true,
     });
     mocks.scanDevices.mockResolvedValue({
       wifi: [
@@ -271,6 +305,9 @@ describe('App workflows', () => {
       trashDir: '/home/howard/.HandShakerTrash',
       clipboardAutoSync: true,
       isTilingWm: true,
+      classicAppearance: false,
+      assetImportPrompted: true,
+      classicSounds: true,
     });
 
     useAppStore.setState({ initialized: false, tab: 'files' });
@@ -710,6 +747,9 @@ describe('App workflows', () => {
       trashDir: '/home/howard/.HandShakerTrash',
       clipboardAutoSync: true,
       isTilingWm: true,
+      classicAppearance: false,
+      assetImportPrompted: true,
+      classicSounds: true,
     });
 
     const { unmount } = render(<App />);
@@ -745,6 +785,9 @@ describe('App workflows', () => {
       trashDir: '/home/howard/.HandShakerTrash',
       clipboardAutoSync: true,
       isTilingWm: true,
+      classicAppearance: false,
+      assetImportPrompted: true,
+      classicSounds: true,
     });
     mocks.getConnectionState.mockResolvedValue({
       status: 'connected',
@@ -1164,6 +1207,9 @@ describe('App workflows', () => {
       trashDir: (patch.trashDir as string) ?? '/home/howard/.HandShakerTrash',
       clipboardAutoSync: true,
       isTilingWm: true,
+      classicAppearance: false,
+      assetImportPrompted: true,
+      classicSounds: true,
     }));
 
     useAppStore.setState({ initialized: false, tab: 'files' });
@@ -1540,6 +1586,9 @@ describe('App workflows', () => {
         trashDir: '/home/howard/.HandShakerTrash',
         clipboardAutoSync: true,
         isTilingWm: true,
+        classicAppearance: false,
+        assetImportPrompted: true,
+        classicSounds: true,
       },
     });
 
@@ -1587,5 +1636,202 @@ describe('App workflows', () => {
     ).toBeInTheDocument();
 
     rendered.unmount();
+  });
+
+  it('shows first-run asset onboarding and dismisses on Not Now', async () => {
+    mocks.getSettings.mockResolvedValue({
+      useSystemDecorations: false,
+      theme: 'system',
+      language: 'en',
+      downloadDir: '/home/howard/Downloads',
+      trashDir: '/home/howard/.HandShakerTrash',
+      clipboardAutoSync: true,
+      isTilingWm: true,
+      classicAppearance: false,
+      assetImportPrompted: false,
+      classicSounds: true,
+    });
+    mocks.updateSettings.mockImplementation(async (patch: Record<string, unknown>) => ({
+      useSystemDecorations: false,
+      theme: 'system',
+      language: 'en',
+      downloadDir: '/home/howard/Downloads',
+      trashDir: '/home/howard/.HandShakerTrash',
+      clipboardAutoSync: true,
+      isTilingWm: true,
+      classicAppearance: Boolean(patch.classicAppearance),
+      assetImportPrompted: Boolean(patch.assetImportPrompted),
+      classicSounds: true,
+    }));
+
+    const { unmount } = render(<App />);
+    await waitFor(() =>
+      expect(screen.getByText('Restore Classic HandShaker Appearance?')).toBeInTheDocument(),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Not Now' }));
+    await waitFor(() =>
+      expect(mocks.updateSettings).toHaveBeenCalledWith({ assetImportPrompted: true }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+    unmount();
+  });
+
+  it('downloads official assets from onboarding and enables classic appearance live', async () => {
+    mocks.getSettings.mockResolvedValue({
+      useSystemDecorations: false,
+      theme: 'system',
+      language: 'en',
+      downloadDir: '/home/howard/Downloads',
+      trashDir: '/home/howard/.HandShakerTrash',
+      clipboardAutoSync: true,
+      isTilingWm: true,
+      classicAppearance: false,
+      assetImportPrompted: false,
+      classicSounds: true,
+    });
+    mocks.importOfficialAssets.mockResolvedValue({
+      hasAssets: true,
+      assetsDir: '/home/howard/.local/share/handshaker-linux/assets',
+      sourceKind: 'official_dmg',
+      sourceLabel: 'Smartisan HandShaker v2.5.6 (macOS DMG)',
+      importedAt: '2026-12-20T00:00:00Z',
+      revision: 123,
+      counts: { images: 200, sounds: 1, icons: 0, total: 201 },
+      totalBytes: 5_000_000,
+      matchedSlots: 58,
+      totalSlots: 62,
+      launcherIconInstalled: true,
+      slots: {
+        appIcon: 'http://127.0.0.1:4444/asset?file=images/AppIcon.png&token=t&v=123',
+      },
+    });
+    mocks.updateSettings.mockImplementation(async (patch: Record<string, unknown>) => ({
+      useSystemDecorations: false,
+      theme: 'system',
+      language: 'en',
+      downloadDir: '/home/howard/Downloads',
+      trashDir: '/home/howard/.HandShakerTrash',
+      clipboardAutoSync: true,
+      isTilingWm: true,
+      classicAppearance: Boolean(patch.classicAppearance),
+      assetImportPrompted: Boolean(patch.assetImportPrompted),
+      classicSounds: true,
+    }));
+
+    const { unmount } = render(<App />);
+    await waitFor(() =>
+      expect(screen.getByText('Restore Classic HandShaker Appearance?')).toBeInTheDocument(),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download & Import Official Assets' }));
+    await waitFor(() =>
+      expect(mocks.importOfficialAssets).toHaveBeenCalledWith('official', true),
+    );
+    await waitFor(() =>
+      expect(mocks.updateSettings).toHaveBeenCalledWith({
+        classicAppearance: true,
+        assetImportPrompted: true,
+      }),
+    );
+    await waitFor(() =>
+      expect(document.documentElement.getAttribute('data-appearance')).toBe('classic'),
+    );
+    unmount();
+  });
+
+  it('offers GitHub mirror retry when official download fails', async () => {
+    mocks.getSettings.mockResolvedValue({
+      useSystemDecorations: false,
+      theme: 'system',
+      language: 'en',
+      downloadDir: '/home/howard/Downloads',
+      trashDir: '/home/howard/.HandShakerTrash',
+      clipboardAutoSync: true,
+      isTilingWm: true,
+      classicAppearance: false,
+      assetImportPrompted: false,
+      classicSounds: true,
+    });
+    mocks.importOfficialAssets.mockRejectedValueOnce(new Error('network timeout'));
+
+    const { unmount } = render(<App />);
+    await waitFor(() =>
+      expect(screen.getByText('Restore Classic HandShaker Appearance?')).toBeInTheDocument(),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download & Import Official Assets' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Retry with GitHub Mirror' })).toBeInTheDocument(),
+    );
+    unmount();
+  });
+
+  it('toggles classic appearance and clears imported assets from Settings', async () => {
+    const importedPack = {
+      hasAssets: true,
+      assetsDir: '/home/howard/.local/share/handshaker-linux/assets',
+      sourceKind: 'official_dmg',
+      sourceLabel: 'Smartisan HandShaker v2.5.6 (macOS DMG)',
+      importedAt: '2026-12-20T00:00:00Z',
+      revision: 123,
+      counts: { images: 200, sounds: 1, icons: 0, total: 201 },
+      totalBytes: 5_000_000,
+      matchedSlots: 58,
+      totalSlots: 62,
+      launcherIconInstalled: true,
+      slots: {
+        appIcon: 'http://127.0.0.1:4444/asset?file=images/AppIcon.png&token=t&v=123',
+      },
+    };
+    mocks.getAssetPackStatus.mockResolvedValue(importedPack);
+    mocks.clearOriginalAssets.mockResolvedValue({
+      ...importedPack,
+      hasAssets: false,
+      counts: { images: 0, sounds: 0, icons: 0, total: 0 },
+      matchedSlots: 0,
+      totalBytes: 0,
+      launcherIconInstalled: false,
+      slots: {},
+    });
+    mocks.updateSettings.mockImplementation(async (patch: Record<string, unknown>) => ({
+      useSystemDecorations: false,
+      theme: 'system',
+      language: 'en',
+      downloadDir: '/home/howard/Downloads',
+      trashDir: '/home/howard/.HandShakerTrash',
+      clipboardAutoSync: true,
+      isTilingWm: true,
+      classicAppearance:
+        typeof patch.classicAppearance === 'boolean' ? patch.classicAppearance : false,
+      assetImportPrompted: true,
+      classicSounds: true,
+    }));
+
+    const { unmount } = render(<App />);
+    await waitFor(() => expect(screen.getByText('Connect Your Android Phone')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    await waitFor(() =>
+      expect(screen.getByText('Classic Appearance & Original Assets')).toBeInTheDocument(),
+    );
+
+    const toggle = screen.getByLabelText(/Use Classic HandShaker appearance/);
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(mocks.updateSettings).toHaveBeenCalledWith({ classicAppearance: true }),
+    );
+    await waitFor(() =>
+      expect(document.documentElement.getAttribute('data-appearance')).toBe('classic'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear Assets' }));
+    const dialog = await waitFor(() => screen.getByRole('dialog'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Clear Assets' }));
+    await waitFor(() => expect(mocks.clearOriginalAssets).toHaveBeenCalledWith(true));
+    await waitFor(() => expect(screen.getByText('Not imported yet')).toBeInTheDocument());
+    unmount();
   });
 });

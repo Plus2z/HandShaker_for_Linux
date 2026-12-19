@@ -1003,3 +1003,245 @@ dialog.hs-dialog::backdrop {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Classic Smartisan HandShaker Skeuomorphic Appearance */
+:root[data-appearance='classic'] {
+  --bg-app-light: #f3f1ec;
+  --bg-sidebar-light: #e8e5de;
+  --bg-surface-light: #faf9f6;
+  --bg-elevated-light: #f0eee9;
+  --bg-hover-light: rgba(46, 43, 40, 0.065);
+  --bg-selected-light: rgba(207, 74, 60, 0.12);
+  --border-light: rgba(58, 52, 46, 0.18);
+  --text-primary-light: #2b2824;
+  --text-secondary-light: #5a544c;
+  --text-muted-light: #7c756c;
+  --accent-light: #cf4a3c;
+  --accent-hover-light: #b63b2e;
+  --titlebar-top-light: #f6f4ef;
+  --titlebar-bot-light: #dbd7ce;
+  --shadow-card-light:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 1px 2px rgba(40, 34, 28, 0.1),
+    0 5px 14px rgba(40, 34, 28, 0.06);
+  --photo-frame-light: #ffffff;
+  --note-paper-light: #fff9e8;
+  --note-rule-light: #cf4a3c;
+
+  --bg-app-dark: #191816;
+  --bg-sidebar-dark: #141311;
+  --bg-surface-dark: #22201d;
+  --bg-elevated-dark: #2b2824;
+  --bg-hover-dark: rgba(255, 248, 236, 0.07);
+  --bg-selected-dark: rgba(224, 99, 85, 0.2);
+  --border-dark: rgba(255, 244, 228, 0.14);
+  --text-primary-dark: #f2ede6;
+  --text-secondary-dark: #cbc3b8;
+  --text-muted-dark: #9c9489;
+  --accent-dark: #e06355;
+  --accent-hover-dark: #cf4f41;
+  --titlebar-top-dark: #2e2b27;
+  --titlebar-bot-dark: #1e1c19;
+  --shadow-card-dark:
+    inset 0 1px 0 rgba(255, 245, 230, 0.07),
+    0 2px 5px rgba(0, 0, 0, 0.42),
+    0 10px 22px rgba(0, 0, 0, 0.28);
+  --photo-frame-dark: #2c2924;
+  --note-paper-dark: #26221c;
+  --note-rule-dark: #d1685b;
+}
+
+:root[data-appearance='classic'] .titlebar {
+  background:
+    var(--hs-toolbar-bg-layer, none),
+    linear-gradient(to bottom var(--in-oklab), var(--titlebar-top), var(--titlebar-bot));
+  background-size: auto 100%, 100% 100%;
+  background-repeat: repeat-x, no-repeat;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 1px 3px rgba(0, 0, 0, 0.14);
+}
+
+:root[data-appearance='classic'] .sidebar {
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.22);
+}
+
+:root[data-appearance='classic'] .nav-item {
+  gap: 11px;
+  padding: 8px 11px;
+}
+
+.classic-nav-gear-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: linear-gradient(to bottom var(--in-oklab), #f3f1ec, #d8d4cb);
+  border: 1px solid rgba(58, 52, 46, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 1px 2px rgba(40, 34, 28, 0.16);
+}
+
+:root[data-appearance='classic'][data-theme='dark'] .classic-nav-gear-badge {
+  background: linear-gradient(to bottom var(--in-oklab), #524e48, #3b3833);
+  border-color: rgba(255, 244, 228, 0.2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 245, 230, 0.18),
+    0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-appearance='classic']:not([data-theme='light']) .classic-nav-gear-badge {
+    background: linear-gradient(to bottom var(--in-oklab), #524e48, #3b3833);
+    border-color: rgba(255, 244, 228, 0.2);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 245, 230, 0.18),
+      0 1px 2px rgba(0, 0, 0, 0.35);
+  }
+}
+
+.classic-nav-gear-badge img {
+  width: 17px;
+  height: 17px;
+  object-fit: contain;
+}
+
+.classic-nav-gear-badge img.is-button-sheet {
+  width: 26px;
+  height: 26px;
+  transform: scale(2.05);
+}
+
+:root[data-appearance='classic'] .nav-item.active {
+  background: linear-gradient(
+    to bottom var(--in-oklab),
+    color-mix(in oklab, var(--accent) 18%, var(--bg-surface)),
+    color-mix(in oklab, var(--accent) 12%, var(--bg-sidebar))
+  );
+  border-color: color-mix(in oklab, var(--accent) 34%, var(--border));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.08),
+    0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+:root[data-appearance='classic'] .hs-table thead {
+  background:
+    var(--hs-table-header-bg-layer, none),
+    linear-gradient(to bottom var(--in-oklab), var(--bg-surface), var(--bg-elevated));
+  background-size: auto 100%, 100% 100%;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+:root[data-appearance='classic'] .storage-bar-track {
+  height: 11px;
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.22);
+}
+
+:root[data-appearance='classic'] .photo-tile {
+  padding: 6px 6px 10px;
+  border-radius: 4px;
+  box-shadow:
+    0 1px 2px rgba(32, 26, 20, 0.14),
+    0 6px 14px rgba(32, 26, 20, 0.1);
+}
+
+:root[data-appearance='classic'] .photo-tile img {
+  border-radius: 2px;
+}
+
+:root[data-appearance='classic'] .clip-note {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent,
+    transparent 23px,
+    color-mix(in srgb, var(--border) 48%, transparent) 24px
+  );
+  border-top-width: 4px;
+  border-radius: 5px;
+}
+
+:root[data-appearance='classic'] .btn {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.48),
+    0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+:root[data-appearance='classic'] .btn.primary {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 1px 3px rgba(0, 0, 0, 0.24);
+}
+
+/* Imported raster icons & classic empty-state illustrations */
+.asset-icon {
+  display: inline-block;
+  object-fit: contain;
+  flex-shrink: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.hs-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px 16px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.hs-empty-state-img {
+  max-width: 148px;
+  max-height: 148px;
+  object-fit: contain;
+  opacity: 0.92;
+}
+
+.asset-import-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+
+.asset-import-error {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--danger);
+  background: color-mix(in srgb, var(--danger) 8%, var(--bg-surface));
+  font-size: 12.5px;
+  color: var(--danger);
+}
+
+.asset-status-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+}
+
+.welcome-hero-icon {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  flex-shrink: 0;
+}

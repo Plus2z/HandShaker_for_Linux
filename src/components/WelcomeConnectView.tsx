@@ -4,6 +4,7 @@ import { formatTimestamp } from '../lib/format';
 import { useI18n } from '../lib/useI18n';
 import { useAppStore } from '../store/useAppStore';
 import type { WifiCandidate } from '../types/api';
+import { AssetIcon } from './AssetIcon';
 
 function formatVendorModel(
   brand?: string | null,
@@ -64,7 +65,12 @@ export function WelcomeConnectView() {
       <div style={{ maxWidth: 920, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
         <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <Smartphone size={28} aria-hidden="true" />
+            <AssetIcon
+              slot="welcomePhone"
+              size={40}
+              className="welcome-hero-icon"
+              fallback={<Smartphone size={28} aria-hidden="true" />}
+            />
             <div>
               <h1 style={{ margin: 0, fontSize: 18 }}>{t.welcome.title}</h1>
               <p style={{ margin: '2px 0 0', color: 'var(--text-secondary)', fontSize: 13 }}>
@@ -82,9 +88,13 @@ export function WelcomeConnectView() {
           <div
             className="card"
             role="status"
-            style={{ borderColor: 'var(--warning)', display: 'flex', alignItems: 'center', gap: 10 }}
+            style={{ borderColor: 'var(--warning)', display: 'flex', alignItems: 'center', gap: 12 }}
           >
-            <ShieldCheck size={18} aria-hidden="true" />
+            <AssetIcon
+              slot={lang === 'zh-CN' ? 'trustAlertZh' : 'trustAlertEn'}
+              size={42}
+              fallback={<ShieldCheck size={18} aria-hidden="true" />}
+            />
             <div>
               <strong>{t.welcome.trustTitle}</strong>
               <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
@@ -97,7 +107,7 @@ export function WelcomeConnectView() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 14 }}>
           <section className="card" aria-labelledby="wifi-heading" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Wifi size={16} aria-hidden="true" />
+              <AssetIcon slot="welcomeWifi" size={18} fallback={<Wifi size={16} aria-hidden="true" />} />
               <h2 id="wifi-heading" style={{ margin: 0, fontSize: 14.5 }}>
                 {t.welcome.wifiHeading(discovery.wifi.length)}
               </h2>
@@ -123,8 +133,18 @@ export function WelcomeConnectView() {
                     border: '1px solid var(--border)',
                   }}
                 >
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+                    <AssetIcon
+                      slot={
+                        (w.productBrand || '').toLowerCase().includes('smartisan')
+                          ? 'wifiPhoneSmartisan'
+                          : 'wifiPhone'
+                      }
+                      size={24}
+                      fallback={null}
+                    />
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                       <span
                         style={{
                           fontWeight: 600,
@@ -157,6 +177,7 @@ export function WelcomeConnectView() {
                     >
                       {formatWifiMeta(w)}
                     </div>
+                  </div>
                   </div>
                   <button
                     type="button"
@@ -195,7 +216,7 @@ export function WelcomeConnectView() {
 
           <section className="card" aria-labelledby="usb-heading" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Usb size={16} aria-hidden="true" />
+              <AssetIcon slot="welcomeUsb" size={18} fallback={<Usb size={16} aria-hidden="true" />} />
               <h2 id="usb-heading" style={{ margin: 0, fontSize: 14.5 }}>
                 {t.welcome.usbHeading(discovery.usb.length)}
               </h2>

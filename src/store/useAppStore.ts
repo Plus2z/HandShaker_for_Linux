@@ -5,6 +5,9 @@ import { ipc } from '../lib/ipc';
 import type {
   AppSettings,
   AppSettingsPatch,
+  AssetImportProgress,
+  AssetImportSource,
+  AssetPackStatus,
   AudioItem,
   AudioLibrary,
   ClipboardItem,
@@ -76,6 +79,12 @@ interface AppStore {
   toastError: string | null;
   statusNotice: string | null;
 
+  assetPack: AssetPackStatus | null;
+  assetImporting: boolean;
+  assetImportProgress: AssetImportProgress | null;
+  assetImportError: string | null;
+  assetImportFailedSource: AssetImportSource | null;
+
   setTab: (tab: NavTab) => void;
   setToastError: (msg: string | null) => void;
   setStatusNotice: (msg: string | null) => void;
@@ -94,6 +103,14 @@ interface AppStore {
   refreshTrustedDevices: () => Promise<void>;
   unpairTrustedDevice: (uuid: string) => Promise<void>;
   updateSettings: (patch: AppSettingsPatch) => Promise<void>;
+
+  refreshAssetPack: () => Promise<void>;
+  importOfficialAssets: (source: AssetImportSource, installLauncherIcon: boolean) => Promise<boolean>;
+  importLocalAssets: (path: string, installLauncherIcon: boolean) => Promise<boolean>;
+  cancelAssetImport: () => Promise<void>;
+  clearOriginalAssets: (removeLauncherIcon: boolean) => Promise<boolean>;
+  clearAssetImportError: () => void;
+  dismissAssetOnboarding: () => Promise<void>;
 
   connectWifi: (host: string, port: number) => Promise<void>;
   connectUsb: (bus: number | null, address: number | null, allowSwitch: boolean) => Promise<void>;
@@ -135,7 +152,24 @@ const DEFAULT_SETTINGS: AppSettings = {
   trashDir: '~/.HandShakerTrash',
   clipboardAutoSync: true,
   isTilingWm: false,
+  classicAppearance: false,
+  assetImportPrompted: false,
+  classicSounds: true,
 };
+
+function playClassicSound(url: string | undefined): void {
+  if (!url || typeof Audio === 'undefined') return;
+  try {
+    const audio = new Audio(url);
+    audio.volume = 0.45;
+    const maybePromise = audio.play();
+    if (maybePromise && typeof maybePromise.catch === 'function') {
+      maybePromise.catch(() => {});
+    }
+  } catch {
+    // Ignore playback errors in headless/test environments
+  }
+}
 
 export function sortFileEntries(
   entries: FileEntry[],
@@ -207,6 +241,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
   toastError: null,
   statusNotice: null,
 
+  assetPack: null,
+  assetImporting: false,
+  assetImportProgress: null,
+  assetImportError: null,
+  assetImportFailedSource: null,
+
   setTab: (tab) => {
     set({ tab });
     const conn = get().connection.status;
@@ -263,17 +303,27 @@ export const useAppStore = create<AppStore>((set, get) => ({
   bootstrap: async () => {
     const epoch = ++bootstrapEpoch;
     try {
-      const [settings, connection, transfers, trustedDevices, mediaSupport] = await Promise.all([
-        ipc.getSettings(),
-        ipc.getConnectionState(),
-        ipc.listTransfers(),
-        ipc.listTrustedDevices(),
-        ipc.getMediaPlaybackSupport().catch(() => null),
-      ]);
+      const [settings, connection, transfers, trustedDevices, mediaSupport, assetPack] =
+        await Promise.all([
+          ipc.getSettings(),
+          ipc.getConnectionState(),
+          ipc.listTransfers(),
+          ipc.listTrustedDevices(),
+          ipc.getMediaPlaybackSupport().catch(() => null),
+          ipc.getAssetPackStatus().catch(() => null),
+        ]);
       if (epoch !== bootstrapEpoch) {
         return () => {};
       }
-      set({ initialized: true, settings, connection, transfers, trustedDevices, mediaSupport });
+      set({
+        initialized: true,
+        settings,
+        connection,
+        transfers,
+        trustedDevices,
+        mediaSupport,
+        assetPack,
+      });
       if (connection.status === 'connected') {
         await get().loadDeviceInfo();
       } else {
@@ -323,6 +373,17 @@ export const useAppStore = create<AppStore>((set, get) => ({
       ipc.listenFolderChange(() => {
         if (get().connection.status === 'connected') {
           void get().openDir(get().currentPath);
+        }
+      }),
+      ipc.listenAssetImportProgress((progress) => {
+        if (progress.stage === 'cancelled') {
+          set({ assetImporting: false, assetImportProgress: null });
+        } else if (progress.stage === 'done') {
+          set({ assetImportProgress: progress });
+        } else if (progress.stage === 'error') {
+          set({ assetImporting: false, assetImportProgress: progress });
+        } else {
+          set({ assetImportProgress: progress });
         }
       }),
     ]);
@@ -383,6 +444,138 @@ export const useAppStore = create<AppStore>((set, get) => ({
         set({ toastError: msg });
       }
     }
+  },
+
+  refreshAssetPack: async () => {
+    try {
+      const assetPack = await ipc.getAssetPackStatus();
+      set({ assetPack });
+    } catch {
+      // Ignore transient errors
+    }
+  },
+
+  importOfficialAssets: async (source, installLauncherIcon) => {
+    set({
+      assetImporting: true,
+      assetImportError: null,
+      assetImportFailedSource: null,
+      assetImportProgress: {
+        stage: 'downloading',
+        downloadedBytes: 0,
+        totalBytes: null,
+        processedFiles: 0,
+        totalFiles: 0,
+        message: null,
+      },
+    });
+    try {
+      const assetPack = await ipc.importOfficialAssets(source, installLauncherIcon);
+      set({
+        assetPack,
+        assetImporting: false,
+        assetImportProgress: null,
+        assetImportError: null,
+        assetImportFailedSource: null,
+      });
+      await get().updateSettings({ classicAppearance: true, assetImportPrompted: true });
+      const t = getMessages(resolveLanguage(get().settings.language));
+      set({ statusNotice: t.onboarding.importSuccessNotice(assetPack.matchedSlots) });
+      return true;
+    } catch (e) {
+      const msg = String(e);
+      if (msg.includes('CANCELLED')) {
+        set({
+          assetImporting: false,
+          assetImportProgress: null,
+          assetImportError: null,
+          assetImportFailedSource: null,
+        });
+        return false;
+      }
+      set({
+        assetImporting: false,
+        assetImportProgress: null,
+        assetImportError: msg,
+        assetImportFailedSource: source,
+      });
+      return false;
+    }
+  },
+
+  importLocalAssets: async (path, installLauncherIcon) => {
+    set({
+      assetImporting: true,
+      assetImportError: null,
+      assetImportFailedSource: null,
+      assetImportProgress: {
+        stage: 'extracting',
+        downloadedBytes: 0,
+        totalBytes: null,
+        processedFiles: 0,
+        totalFiles: 0,
+        message: null,
+      },
+    });
+    try {
+      const assetPack = await ipc.importLocalAssets(path, installLauncherIcon);
+      set({
+        assetPack,
+        assetImporting: false,
+        assetImportProgress: null,
+        assetImportError: null,
+        assetImportFailedSource: null,
+      });
+      await get().updateSettings({ classicAppearance: true, assetImportPrompted: true });
+      const t = getMessages(resolveLanguage(get().settings.language));
+      set({ statusNotice: t.onboarding.importSuccessNotice(assetPack.matchedSlots) });
+      return true;
+    } catch (e) {
+      const msg = String(e);
+      if (msg.includes('CANCELLED')) {
+        set({
+          assetImporting: false,
+          assetImportProgress: null,
+          assetImportError: null,
+          assetImportFailedSource: null,
+        });
+        return false;
+      }
+      set({
+        assetImporting: false,
+        assetImportProgress: null,
+        assetImportError: msg,
+        assetImportFailedSource: null,
+      });
+      return false;
+    }
+  },
+
+  cancelAssetImport: async () => {
+    try {
+      await ipc.cancelAssetImport();
+    } catch {
+      // Ignore cancel errors
+    }
+  },
+
+  clearOriginalAssets: async (removeLauncherIcon) => {
+    try {
+      const assetPack = await ipc.clearOriginalAssets(removeLauncherIcon);
+      set({ assetPack, assetImportError: null, assetImportFailedSource: null });
+      const t = getMessages(resolveLanguage(get().settings.language));
+      set({ statusNotice: t.settings.assetsClearedNotice });
+      return true;
+    } catch (e) {
+      set({ toastError: String(e) });
+      return false;
+    }
+  },
+
+  clearAssetImportError: () => set({ assetImportError: null, assetImportFailedSource: null }),
+
+  dismissAssetOnboarding: async () => {
+    await get().updateSettings({ assetImportPrompted: true });
   },
 
   connectWifi: async (host, port) => {
@@ -762,7 +955,11 @@ export const useAppStore = create<AppStore>((set, get) => ({
     set({ trashBusy: true });
     try {
       const deleted = await ipc.emptyTrash();
-      const t = getMessages(resolveLanguage(get().settings.language));
+      const state = get();
+      const t = getMessages(resolveLanguage(state.settings.language));
+      if (state.settings.classicAppearance && state.settings.classicSounds) {
+        playClassicSound(state.assetPack?.slots.soundEmptyTrash);
+      }
       set({
         trashItems: [],
         statusNotice: t.trash.emptiedNotice(deleted),

@@ -12,16 +12,22 @@ use handshaker_proto::transport::tcp::connect_tcp;
 use handshaker_proto::{ConnectConfig, ProtoError, Session, TransportLink};
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::assets::{
+    clear_assets_at, default_assets_dir, download_package, get_asset_pack_status_at,
+    import_from_source_path, FALLBACK_DMG_URL, FALLBACK_SOURCE_LABEL, OFFICIAL_DMG_SHA256,
+    OFFICIAL_DMG_URL, OFFICIAL_SOURCE_LABEL,
+};
 use crate::dto::{
-    AppSettings, AppSettingsPatch, AudioAlbumDto, AudioItemDto, AudioLibraryDto, ClipboardItemDto,
-    ConnectionStateDto, DeviceInfoDto, DiscoverySnapshotDto, FileEntryDto, ImageItemDto,
-    MediaBridgeInfoDto, MediaPlaybackSupportDto, PhotoAlbumDto, PhotoLibraryDto, TransferItemDto,
-    TrashItemDto, TrustedDeviceDto, UsbCandidateDto, VideoAlbumDto, VideoItemDto, VideoLibraryDto,
-    WifiCandidateDto,
+    AppSettings, AppSettingsPatch, AssetImportProgressDto, AssetPackStatusDto, AudioAlbumDto,
+    AudioItemDto, AudioLibraryDto, ClipboardItemDto, ConnectionStateDto, DeviceInfoDto,
+    DiscoverySnapshotDto, FileEntryDto, ImageItemDto, MediaBridgeInfoDto, MediaPlaybackSupportDto,
+    PhotoAlbumDto, PhotoLibraryDto, TransferItemDto, TrashItemDto, TrustedDeviceDto,
+    UsbCandidateDto, VideoAlbumDto, VideoItemDto, VideoLibraryDto, WifiCandidateDto,
 };
 use crate::settings::{apply_settings_patch, normalize_trash_dir, save_settings};
 use crate::state::{map_clipboard_dtos, AppState};
 use crate::transfers::DownloadTarget;
+use tokio_util::sync::CancellationToken;
 
 #[tauri::command]
 pub async fn get_settings(state: State<'_, AppState>) -> Result<AppSettings, String> {
@@ -53,6 +59,222 @@ pub async fn update_settings(
         .clipboard_bridge
         .set_enabled(connected && updated.clipboard_auto_sync);
     Ok(updated)
+}
+
+#[tauri::command]
+pub async fn get_asset_pack_status(
+    state: State<'_, AppState>,
+) -> Result<AssetPackStatusDto, String> {
+    let assets_dir = default_assets_dir();
+    Ok(get_asset_pack_status_at(&assets_dir, &state.media_bridge))
+}
+
+#[tauri::command]
+pub async fn import_official_assets(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    source: String,
+    install_launcher_icon: bool,
+) -> Result<AssetPackStatusDto, String> {
+    let (url, expected_sha, source_kind, source_label) = match source.as_str() {
+        "official" => (
+            OFFICIAL_DMG_URL,
+            Some(OFFICIAL_DMG_SHA256),
+            "official_dmg",
+            OFFICIAL_SOURCE_LABEL,
+        ),
+        "fallback" => (
+            FALLBACK_DMG_URL,
+            None,
+            "fallback_dmg",
+            FALLBACK_SOURCE_LABEL,
+        ),
+        _ => return Err(format!("Unsupported asset source: {source}")),
+    };
+
+    let token = {
+        let mut guard = state.asset_import_cancel.lock().await;
+        if guard.is_some() {
+            return Err("Another asset import is already in progress.".to_owned());
+        }
+        let tok = CancellationToken::new();
+        *guard = Some(tok.clone());
+        tok
+    };
+
+    let result: Result<AssetPackStatusDto, String> = async {
+        let tmp_dir = tempfile::Builder::new()
+            .prefix("handshaker-dmg-")
+            .tempdir()
+            .map_err(|e| format!("Failed creating temp dir: {e}"))?;
+        let dmg_path = tmp_dir.path().join("HandShaker.dmg");
+
+        let app_dl = app.clone();
+        download_package(url, expected_sha, &dmg_path, &token, move |prog| {
+            let _ = app_dl.emit("assets://import-progress", prog);
+        })
+        .await?;
+
+        let assets_dir = default_assets_dir();
+        let app_imp = app.clone();
+        let tok_imp = token.clone();
+        let kind_owned = source_kind.to_owned();
+        let label_owned = source_label.to_owned();
+        let dmg_clone = dmg_path.clone();
+        let dir_clone = assets_dir.clone();
+
+        tokio::task::spawn_blocking(move || {
+            import_from_source_path(
+                &dmg_clone,
+                &dir_clone,
+                &kind_owned,
+                &label_owned,
+                install_launcher_icon,
+                &tok_imp,
+                move |prog| {
+                    let _ = app_imp.emit("assets://import-progress", prog);
+                },
+            )
+        })
+        .await
+        .map_err(|e| format!("Asset import worker panicked: {e}"))??;
+
+        Ok(get_asset_pack_status_at(&assets_dir, &state.media_bridge))
+    }
+    .await;
+
+    {
+        let mut guard = state.asset_import_cancel.lock().await;
+        *guard = None;
+    }
+
+    if let Err(ref err) = result {
+        let stage = if err == "CANCELLED" {
+            "cancelled"
+        } else {
+            "error"
+        };
+        let _ = app.emit(
+            "assets://import-progress",
+            AssetImportProgressDto {
+                stage: stage.to_owned(),
+                downloaded_bytes: 0,
+                total_bytes: None,
+                processed_files: 0,
+                total_files: 0,
+                message: Some(err.clone()),
+            },
+        );
+    }
+
+    result
+}
+
+#[tauri::command]
+pub async fn import_local_assets(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+    install_launcher_icon: bool,
+) -> Result<AssetPackStatusDto, String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("Source path is empty".to_owned());
+    }
+    let src_path = PathBuf::from(trimmed);
+    let source_kind = if src_path.is_dir() {
+        "local_dir"
+    } else {
+        "local_file"
+    };
+    let source_label = src_path
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| trimmed.to_owned());
+
+    let token = {
+        let mut guard = state.asset_import_cancel.lock().await;
+        if guard.is_some() {
+            return Err("Another asset import is already in progress.".to_owned());
+        }
+        let tok = CancellationToken::new();
+        *guard = Some(tok.clone());
+        tok
+    };
+
+    let assets_dir = default_assets_dir();
+    let app_imp = app.clone();
+    let tok_imp = token.clone();
+    let dir_clone = assets_dir.clone();
+    let kind_owned = source_kind.to_owned();
+
+    let result = tokio::task::spawn_blocking(move || {
+        import_from_source_path(
+            &src_path,
+            &dir_clone,
+            &kind_owned,
+            &source_label,
+            install_launcher_icon,
+            &tok_imp,
+            move |prog| {
+                let _ = app_imp.emit("assets://import-progress", prog);
+            },
+        )
+    })
+    .await
+    .map_err(|e| format!("Asset import worker panicked: {e}"))
+    .and_then(|r| r)
+    .map(|_| get_asset_pack_status_at(&assets_dir, &state.media_bridge));
+
+    {
+        let mut guard = state.asset_import_cancel.lock().await;
+        *guard = None;
+    }
+
+    if let Err(ref err) = result {
+        let stage = if err == "CANCELLED" {
+            "cancelled"
+        } else {
+            "error"
+        };
+        let _ = app.emit(
+            "assets://import-progress",
+            AssetImportProgressDto {
+                stage: stage.to_owned(),
+                downloaded_bytes: 0,
+                total_bytes: None,
+                processed_files: 0,
+                total_files: 0,
+                message: Some(err.clone()),
+            },
+        );
+    }
+
+    result
+}
+
+#[tauri::command]
+pub async fn cancel_asset_import(state: State<'_, AppState>) -> Result<bool, String> {
+    let guard = state.asset_import_cancel.lock().await;
+    if let Some(tok) = guard.as_ref() {
+        tok.cancel();
+        Ok(true)
+    } else {
+        Ok(false)
+    }
+}
+
+#[tauri::command]
+pub async fn clear_original_assets(
+    state: State<'_, AppState>,
+    remove_launcher_icon: bool,
+) -> Result<AssetPackStatusDto, String> {
+    let assets_dir = default_assets_dir();
+    let dir_clone = assets_dir.clone();
+    tokio::task::spawn_blocking(move || clear_assets_at(&dir_clone, remove_launcher_icon))
+        .await
+        .map_err(|e| format!("Clear assets task panicked: {e}"))??;
+    Ok(get_asset_pack_status_at(&assets_dir, &state.media_bridge))
 }
 
 #[tauri::command]

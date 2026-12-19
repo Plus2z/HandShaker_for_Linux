@@ -7,10 +7,10 @@ arch=('x86_64' 'aarch64')
 url="https://github.com/Plus2z/HandShaker_for_Linux"
 license=('MIT')
 depends=('webkit2gtk-4.1' 'gtk3' 'gst-plugins-good' 'libusb' 'fuse3' 'hicolor-icon-theme')
-makedepends=('cargo' 'nodejs' 'pnpm' 'pkgconf')
+makedepends=('cargo' 'nodejs' 'pnpm' 'pkgconf' 'protobuf' 'cmake')
 optdepends=(
   'gst-libav: additional hardware/software video codecs for embedded playback'
-  'p7zip: extract optional assets from local official .dmg/.exe installers'
+  'p7zip: extract optional official or local HandShaker .dmg/.exe UI assets'
 )
 
 # Local source checkout build helper: run `makepkg -ei` inside a temporary copy
