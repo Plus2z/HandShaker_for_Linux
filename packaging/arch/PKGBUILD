@@ -12,6 +12,7 @@ optdepends=(
   'gst-libav: additional hardware/software video codecs for embedded playback'
   'p7zip: extract optional official or local HandShaker .dmg/.exe UI assets'
 )
+options=('!lto')
 
 # Local source checkout build helper: run `makepkg -ei` inside a temporary copy
 # or set SRC_ROOT=/path/to/Handshaker_for_Linux before calling makepkg.
