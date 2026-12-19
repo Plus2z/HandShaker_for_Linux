@@ -1,0 +1,296 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify Version Consistency
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      is_prerelease: ${{ steps.version.outputs.is_prerelease }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check versions and tag alignment
+        id: version
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+          import tomllib
+          from pathlib import Path
+
+          cargo = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))
+          cargo_version = cargo["workspace"]["package"]["version"]
+          pkg_version = json.loads(Path("package.json").read_text(encoding="utf-8"))["version"]
+          tauri_version = json.loads(Path("src-tauri/tauri.conf.json").read_text(encoding="utf-8"))["version"]
+
+          pkgbuild_text = Path("packaging/arch/PKGBUILD").read_text(encoding="utf-8")
+          m = re.search(r"^pkgver=([^\s]+)$", pkgbuild_text, re.MULTILINE)
+          if not m:
+              print("error: pkgver not found in packaging/arch/PKGBUILD", file=sys.stderr)
+              sys.exit(1)
+          pkgbuild_version = m.group(1)
+
+          if not (cargo_version == pkg_version == tauri_version):
+              print(
+                  f"error: version mismatch: Cargo.toml={cargo_version}, "
+                  f"package.json={pkg_version}, src-tauri/tauri.conf.json={tauri_version}",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+
+          expected_pkgver = cargo_version.split("-", 1)[0]
+          if pkgbuild_version != expected_pkgver:
+              print(
+                  f"error: PKGBUILD pkgver mismatch: expected {expected_pkgver}, found {pkgbuild_version}",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+
+          is_prerelease = "-" in cargo_version
+          ref_type = os.environ.get("GITHUB_REF_TYPE", "")
+          ref_name = os.environ.get("GITHUB_REF_NAME", "")
+          if ref_type == "tag":
+              if not ref_name.startswith("v"):
+                  print(f"error: tag must start with 'v', got {ref_name}", file=sys.stderr)
+                  sys.exit(1)
+              tag_version = ref_name[1:]
+              if tag_version != cargo_version:
+                  print(
+                      f"error: tag version mismatch: tag={ref_name} ({tag_version}), Cargo.toml={cargo_version}",
+                      file=sys.stderr,
+                  )
+                  sys.exit(1)
+              is_prerelease = "-" in tag_version
+
+          print(f"Verified version={cargo_version}, is_prerelease={str(is_prerelease).lower()}")
+          output_path = os.environ.get("GITHUB_OUTPUT")
+          if output_path:
+              with open(output_path, "a", encoding="utf-8") as fh:
+                  fh.write(f"version={cargo_version}\n")
+                  fh.write(f"is_prerelease={str(is_prerelease).lower()}\n")
+          PY
+
+  build-linux-bundles:
+    name: Build Linux Bundles (deb / rpm / AppImage / tools)
+    runs-on: ubuntu-22.04
+    needs: verify
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux build and packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            cmake \
+            curl \
+            wget \
+            file \
+            patchelf \
+            squashfs-tools \
+            pkg-config \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libxdo-dev \
+            libssl-dev \
+            libusb-1.0-0-dev \
+            libfuse3-dev \
+            protobuf-compiler
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'pnpm'
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Cache Tauri bundler tools
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/tauri
+          key: tauri-tools-${{ runner.os }}-${{ runner.arch }}-v1
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run frontend checks and tests
+        run: pnpm run typecheck && pnpm run test
+
+      - name: Build frontend
+        run: pnpm run build
+
+      - name: Run Rust workspace tests
+        run: cargo test --locked --workspace
+
+      - name: Build CLI and FUSE binaries
+        run: cargo build --release --locked -p handshaker-proto -p handshaker-fuse
+
+      - name: Build Tauri bundles (deb, rpm, AppImage)
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          NO_STRIP: 'true'
+        run: pnpm tauri build --ci --bundles deb,rpm,appimage -- --locked
+
+      - name: Stage release assets
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="release-assets/linux-x86_64"
+          mkdir -p "${OUT_DIR}"
+
+          cp target/release/bundle/deb/*.deb "${OUT_DIR}/"
+          cp target/release/bundle/rpm/*.rpm "${OUT_DIR}/"
+          cp target/release/bundle/appimage/*.AppImage "${OUT_DIR}/"
+
+          TOOLS_NAME="handshaker-linux-${VERSION}-x86_64-tools"
+          TOOLS_STAGE="$(mktemp -d)/${TOOLS_NAME}"
+          mkdir -p "${TOOLS_STAGE}"
+          cp target/release/hs-cli "${TOOLS_STAGE}/"
+          cp target/release/handshaker-mount "${TOOLS_STAGE}/"
+          cp packaging/handshaker-linux.sh "${TOOLS_STAGE}/"
+          cp packaging/udev/70-handshaker.rules "${TOOLS_STAGE}/"
+          cp packaging/udev/README.md "${TOOLS_STAGE}/udev-README.md"
+          cp tools/extract_assets.py "${TOOLS_STAGE}/"
+          tar -C "$(dirname "${TOOLS_STAGE}")" -czf "${OUT_DIR}/${TOOLS_NAME}.tar.gz" "${TOOLS_NAME}"
+
+          for ext in deb rpm AppImage tar.gz; do
+            shopt -s nullglob
+            matches=("${OUT_DIR}"/*."${ext}")
+            shopt -u nullglob
+            if [[ ${#matches[@]} -eq 0 ]]; then
+              echo "error: no .${ext} artifact found in ${OUT_DIR}" >&2
+              exit 1
+            fi
+          done
+          ls -lh "${OUT_DIR}"
+
+      - name: Upload Linux bundle artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-bundles-x86_64
+          path: release-assets/linux-x86_64/
+          if-no-files-found: error
+
+  build-arch-package:
+    name: Build Arch Linux Package
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    needs: verify
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Arch build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            webkit2gtk-4.1 \
+            gtk3 \
+            gst-plugins-good \
+            libusb \
+            fuse3 \
+            hicolor-icon-theme \
+            rust \
+            nodejs \
+            pnpm \
+            pkgconf \
+            cmake \
+            protobuf
+
+      - name: Disable debug package split
+        run: printf '\nOPTIONS+=(!debug)\n' >> /etc/makepkg.conf
+
+      - name: Build Arch package as non-root user
+        run: |
+          set -euo pipefail
+          useradd -m builder
+          rm -rf /tmp/handshaker-src /tmp/arch-pkg
+          cp -a "${GITHUB_WORKSPACE}" /tmp/handshaker-src
+          mkdir -p /tmp/arch-pkg
+          cp packaging/arch/PKGBUILD /tmp/arch-pkg/PKGBUILD
+          chown -R builder:builder /tmp/handshaker-src /tmp/arch-pkg
+
+          su - builder -c 'cd /tmp/arch-pkg && HANDSHAKER_SRC_ROOT=/tmp/handshaker-src MAKEFLAGS="-j$(nproc)" makepkg --noconfirm --skippgpcheck'
+
+          OUT_DIR="${GITHUB_WORKSPACE}/release-assets/arch-x86_64"
+          mkdir -p "${OUT_DIR}"
+          shopt -s nullglob
+          pkgs=()
+          for pkg in /tmp/arch-pkg/handshaker-linux-[0-9]*-x86_64.pkg.tar.zst; do
+            case "${pkg}" in
+              *-debug-*) continue ;;
+            esac
+            pkgs+=("${pkg}")
+          done
+          shopt -u nullglob
+          if [[ ${#pkgs[@]} -ne 1 ]]; then
+            echo "error: expected exactly 1 Arch package, found ${#pkgs[@]}: ${pkgs[*]}" >&2
+            ls -la /tmp/arch-pkg >&2
+            exit 1
+          fi
+          cp "${pkgs[0]}" "${OUT_DIR}/"
+          ls -lh "${OUT_DIR}"
+
+      - name: Upload Arch package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: arch-package-x86_64
+          path: release-assets/arch-x86_64/
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-24.04
+    needs: [verify, build-linux-bundles, build-arch-package]
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    steps:
+      - name: Download built artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-release
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          (cd dist-release && sha256sum * > SHA256SUMS.txt)
+          cat dist-release/SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          prerelease: ${{ needs.verify.outputs.is_prerelease == 'true' }}
+          files: dist-release/*
